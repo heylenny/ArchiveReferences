@@ -575,7 +575,7 @@
 
     function editSummary(current, previous, count) {
         const description = typeof mw !== 'undefined' && mw.config.get('wgDBname') === 'enwiki'
-            ? 'Archiving ' + count + (count === 1 ? ' reference' : ' references') + ' #ArquivarReferências'
+            ? 'Archiving ' + count + (count === 1 ? ' reference' : ' references') + ' with the [[m:User:Heylenny/ArchiveReferences.js|script]] #ArchiveReferences'
             :
             'Arquivando ' +
             count +
