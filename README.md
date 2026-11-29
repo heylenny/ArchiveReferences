@@ -13,3 +13,7 @@ See the [Portuguese Wikipedia user guide](https://pt.wikipedia.org/wiki/Usuário
 [ArchiveReferences.js](ArchiveReferences.js) was imported from [Portuguese Wikipedia revision 73567429](https://pt.wikipedia.org/w/index.php?oldid=73567429), version 0.0.4. See the [original revision history and contributors](https://pt.wikipedia.org/w/index.php?curid=8027493&action=history).
 
 Updates on Wikipedia and GitHub are currently synchronized manually.
+
+## Development
+
+Heylenny developed Archive References with assistance from OpenAI Codex.
