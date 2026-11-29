@@ -1,6 +1,6 @@
 /**
- * Arquivar referências no Wayback — v0.0.5
- * COMO USAR:
+ * Archive references with the Wayback Machine — v0.0.5
+ * Usage guide (Portuguese):
  * https://pt.wikipedia.org/wiki/Usuário:Heylenny/ArquivarReferências
  */
 (function () {
