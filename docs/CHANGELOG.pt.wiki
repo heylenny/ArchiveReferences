@@ -1,0 +1,35 @@
+Histórico de versões do [[Usuário:Heylenny/ArquivarReferências|ArquivarReferências]]. Cada versão possui uma âncora com seu número, por exemplo <code><nowiki>[[Usuário:Heylenny/ArquivarReferências/Changelog#0.0.4]]</nowiki></code>. Esta página é atualizada manualmente, reconstituído a partir das revisões públicas do código, disponíveis no histórico de edições. As versões originalmente identificadas como 1.0.0 a 1.0.3 são apresentadas aqui como 0.0.0 a 0.0.3, conforme a numeração adotada na versão 0.0.4. As datas correspondem às primeiras revisões publicadas de cada versão, no horário UTC–0.
+
+== <span id="0.0.0"></span>0.0.0 – 26/11/2026 ==
+* '''Versão inicial''': consulta a API do Wayback Machine para localizar a captura mais recente disponível e acrescentar seu endereço e sua data às predefinições de citação reconhecidas, em português ou inglês.
+* '''Arquivos existentes''': preserva endereços já preenchidos e completa datas ausentes quando consegue obtê-las de um endereço reconhecido do Wayback.
+* '''Validação e preservação do texto''': verifica a correspondência entre a URL consultada e a captura retornada, respeita comentários e blocos protegidos e evita resolver automaticamente parâmetros duplicados ou referências com valores não reconhecidos.
+* '''Painel no editor''': andamento da consulta, resultados com ligações para as capturas, cancelamento e opção de desfazer. Se o texto mudar durante a busca, as alterações daquela execução não são inseridas.
+* '''Edição assistida''': utiliza capturas existentes, sem criar novas cópias no Wayback. As alterações são preparadas no editor e dependem da revisão e da publicação pelo usuário.
+== <span id="0.0.1"></span>0.0.1 – 26/11/2026 ==
+* '''Resumo de edição automático''': informa a quantidade de referências alteradas e inclui uma ligação para o script. Preserva o texto já escrito pelo editor e atualiza a contagem sem repetir a identificação em execuções sucessivas.
+* '''Desfazer''': passa a restaurar também o resumo anterior, desde que ele não tenha sido modificado depois da execução, e a contagem usada pelo script.
+* '''Código''': reorganização da formatação para facilitar a leitura e a manutenção.
+== <span id="0.0.2"></span>0.0.2 – 26/11/2026 ==
+* '''Atalho no artigo''': acrescenta «Arquivar referências» à barra de abas ou ao menu disponível. Um clique abre o código-fonte e inicia a consulta às capturas.
+* '''Início da busca''': o início automático ocorre apenas ao abrir o editor pelo atalho. Ao entrar normalmente em «Editar código-fonte», a busca continua dependendo do botão no painel.
+* '''Documentação e nome''': instruções de instalação e uso revisadas; posteriormente, o cabeçalho passa a apontar para a página de documentação. As ligações são ajustadas após as renomeações da página do script.
+* '''Resumo de edição''': padronização da identificação como <code><nowiki>Arquivando X referências com o [User:Heylenny/ArquivarReferências|script]] #ArquivarReferências
+</nowiki></code>.
+
+== <span id="0.0.3"></span>0.0.3 – 27/11/2026 ==
+* '''Parâmetro wayb''': referências com <code>wayb</code> preenchido passam a ser preservadas, evitando acrescentar endereço e data de arquivo redundantes. Valores dinâmicos também são mantidos; campos vazios ou contendo apenas comentários continuam permitindo a busca.
+* '''Outros nomes de parâmetros''': reconhecimento de <code>urlarquivo</code> e <code>urlarchivo</code>, evitando criar outro parâmetro de endereço de arquivo quando um desses nomes já estiver presente.
+== <span id="0.0.4"></span>0.0.4 – 27/11/2026 ==
+* '''Ligação inativa''': remove <code><nowiki>{{Ligação inativa}}</nowiki></code> quando a consulta encontra uma captura para a referência. Também verifica referências que já possuem endereço e data de arquivo, preservando esses campos.
+* '''Sem captura ou falha na consulta''': mantém a referência como está, inclusive o aviso existente. O script não acrescenta avisos de ligação inativa nem verifica se a página original está acessível.
+* '''Alcance da remoção''': reconhece avisos com parâmetros e variações de maiúsculas, espaços e sublinhados. Preserva avisos em comentários, blocos protegidos ou parâmetros de outras predefinições. Quando várias citações compartilham o mesmo <code><nowiki><ref></nowiki></code>, preserva o aviso, pois seu alcance pode ser ambíguo.
+* '''Resultados''': informa a remoção do aviso e passa a contar referências «atualizadas», incluindo as que já tinham arquivo. A opção de desfazer também restaura o aviso removido.
+== <span id="0.0.5"></span>0.0.5 – 29/11/2026 ==
+* '''Interface em português e inglês''': os botões, as mensagens de andamento e os resultados passam a acompanhar o idioma da interface do usuário, com inglês como alternativa para os demais idiomas.
+* '''Painel na Wikipédia em inglês''': o atalho «Archive references» abre o editor de código-fonte clássico, onde o usuário pode acompanhar a busca, expandir os resultados e conferir as capturas antes de publicar. A escolha vale apenas para a edição aberta pelo atalho.
+* '''Resumo de edição''': acrescenta a versão do script entre parênteses, após a hashtag. Na Wikipédia em português, usa <code>#ArquivarReferências</code> e liga à documentação local. Na Wikipédia em inglês, usa <code>#ArchiveReferences</code> e liga ao script no Meta-Wiki. O preenchimento do resumo também foi adaptado à janela de publicação do editor de código-fonte de 2017.
+* '''Distribuição pelo Meta-Wiki''': a versão em português e inglês fica disponível em [[m:User:Heylenny/ArchiveReferences.js]]. O [https://github.com/heylenny/ArquivarReferencias repositório no GitHub] reúne o código e o histórico de desenvolvimento.
+
+[[Categoria:!Subpáginas de Heylenny]]
+<!-- Original revision: https://pt.wikipedia.org/w/index.php?oldid=73583946 -->
