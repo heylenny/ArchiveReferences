@@ -900,6 +900,26 @@
             let archivedCount = 0;
             let automaticSummary = '';
 
+            let dialogSnippet = '';
+            let dialogCount = 0;
+
+            mw.hook('ve.preSaveProcess').add(function (process, target) {
+                if (!panel.isConnected || archivedCount === dialogCount) {
+                    return;
+                }
+
+                const current = target.editSummaryValue || target.initialEditSummary || '';
+                const snippet = archivedCount ? editSummary('', '', archivedCount).snippet : '';
+                if (dialogSnippet && current.includes(dialogSnippet)) {
+                    target.editSummaryValue = current.replace(dialogSnippet, snippet)
+                        .replace(/; $/, '');
+                } else if (snippet && !current.includes(snippet)) {
+                    target.editSummaryValue = (current.trim() ? current.trim() + '; ' : '') + snippet;
+                }
+                dialogSnippet = snippet;
+                dialogCount = archivedCount;
+            });
+
             function report(title, message, url) {
                 const item = document.createElement('li');
 
