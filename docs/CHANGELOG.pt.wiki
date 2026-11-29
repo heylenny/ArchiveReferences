@@ -1,4 +1,8 @@
-Histórico de versões do [[Usuário:Heylenny/ArquivarReferências|ArquivarReferências]]. Cada versão possui uma âncora com seu número, por exemplo <code><nowiki>[[Usuário:Heylenny/ArquivarReferências/Changelog#0.0.4]]</nowiki></code>. As primeiras versões deste histórico foram reconstituídas a partir das revisões públicas do código. As notas de versão são mantidas no GitHub e publicadas automaticamente na Wikipédia em português. As versões originalmente identificadas como 1.0.0 a 1.0.3 são apresentadas aqui como 0.0.0 a 0.0.3, conforme a numeração adotada na versão 0.0.4. As datas correspondem às primeiras revisões publicadas de cada versão, no horário UTC–0.
+Histórico de versões do [[Usuário:Heylenny/ArquivarReferências|ArquivarReferências]]. As notas de versão são mantidas no [https://github.com/heylenny/ArquivarReferencias/blob/main/docs/CHANGELOG.pt.wiki GitHub] e publicadas automaticamente nesta página.
+
+As datas indicam a primeira revisão pública de cada versão, em UTC. O histórico das quatro primeiras versões foi reconstituído a partir das revisões públicas do código. Originalmente identificadas como 1.0.0 a 1.0.3, elas aparecem aqui como 0.0.0 a 0.0.3, conforme a numeração adotada na versão 0.0.4.
+
+[[m:User:Heylenny/ArchiveReferences/Changelog|Histórico em inglês no Meta-Wiki]]
 
 == <span id="0.0.0"></span>0.0.0 – 26/11/2026 ==
 * '''Versão inicial''': consulta a API do Wayback Machine para localizar a captura mais recente disponível e acrescentar seu endereço e sua data às predefinições de citação reconhecidas, em português ou inglês.
