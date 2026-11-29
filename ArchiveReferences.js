@@ -1,8 +1,3 @@
-/**
- * Archive references with the Wayback Machine — v0.0.5
- * Usage guide (Portuguese):
- * https://pt.wikipedia.org/wiki/Usuário:Heylenny/ArquivarReferências
- */
 (function () {
     'use strict';
 
