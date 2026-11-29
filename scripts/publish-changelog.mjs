@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises';
 
 const dryRun = process.argv.includes('--dry-run');
-const repository = 'https://github.com/heylenny/ArquivarReferencias/blob/main/';
 const english = await readFile('CHANGELOG.md', 'utf8');
 const portuguese = await readFile('docs/CHANGELOG.pt.wiki', 'utf8');
 
@@ -19,11 +18,9 @@ function toWikitext(line) {
 
 const pages = [
     { host: 'meta.wikimedia.org', title: 'User:Heylenny/ArchiveReferences/Changelog',
-      text: 'Updated from [' + repository + 'CHANGELOG.md the GitHub changelog].\n\n' +
-          english.replace(/^# Changelog\s*/, '').split('\n').map(toWikitext).join('\n') },
+      text: english.replace(/^# Changelog\s*/, '').split('\n').map(toWikitext).join('\n') },
     { host: 'pt.wikipedia.org', title: 'User:Heylenny/ArquivarReferências/Changelog',
-      text: 'Histórico atualizado a partir do [' + repository + 'docs/CHANGELOG.pt.wiki arquivo em português no GitHub].\n\n' +
-          portuguese }
+      text: portuguese }
 ];
 const versions = pages.map(page => [...page.text.matchAll(/^== <span id="(\d+\.\d+\.\d+)"/gm)].map(match => match[1]));
 if (!versions[0].length || JSON.stringify(versions[0]) !== JSON.stringify(versions[1])) {
