@@ -1,0 +1,39 @@
+name: Publish approved script to Meta
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/publish-script.yml]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Approved full commit SHA from main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+concurrency:
+  group: publish-meta-script
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify approved revision and extract the script
+        env:
+          APPROVED_COMMIT: ${{ inputs.commit || '32f1aface70fdf76aec441a1576af9ad037169f3' }}
+        run: |
+          [[ "$APPROVED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$APPROVED_COMMIT" "$GITHUB_SHA"
+          git show "$APPROVED_COMMIT:ArchiveReferences.js" > "$RUNNER_TEMP/ArchiveReferences.js"
+          node --check "$RUNNER_TEMP/ArchiveReferences.js"
+      - name: Publish script
+        env:
+          APPROVED_COMMIT: ${{ inputs.commit || '32f1aface70fdf76aec441a1576af9ad037169f3' }}
+          WIKIMEDIA_SCRIPT_TOKEN: ${{ secrets.WIKIMEDIA_SCRIPT_TOKEN }}
+        run: node scripts/publish-meta-script.mjs "$RUNNER_TEMP/ArchiveReferences.js"
