@@ -574,7 +574,7 @@
     }
 
     function editSummary(current, previous, count) {
-        const snippet = typeof mw !== 'undefined' && mw.config.get('wgDBname') === 'enwiki'
+        const description = typeof mw !== 'undefined' && mw.config.get('wgDBname') === 'enwiki'
             ? 'Archiving ' + count + (count === 1 ? ' reference' : ' references') + ' #ArquivarReferências'
             :
             'Arquivando ' +
@@ -582,6 +582,7 @@
             (count === 1 ? ' referência' : ' referências') +
             ' com o [[User:Heylenny/ArquivarReferências|script]] #ArquivarReferências';
 
+        const snippet = description + ') (v' + VERSION;
         const value =
             previous && current.includes(previous)
                 ? current.replace(previous, snippet)
