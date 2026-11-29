@@ -1,0 +1,1225 @@
+/**
+ * Arquivar referências no Wayback — v0.0.4
+ * COMO USAR:
+ * https://pt.wikipedia.org/wiki/Usuário:Heylenny/ArquivarReferências
+ */
+(function () {
+    'use strict';
+
+    const VERSION = '0.0.4';
+    const AUTOSTART_PARAM = 'arquivarReferencias';
+
+    const URL_KEYS = ['url'];
+
+    const ARCHIVE_KEYS = [
+        'arquivourl',
+        'archive-url',
+        'archiveurl',
+        'arquivo-url',
+        'url-arquivo',
+        'urlarquivo',
+        'urlarchivo'
+    ];
+
+    const DATE_KEYS = [
+        'arquivodata',
+        'archive-date',
+        'archivedate',
+        'arquivo-data',
+        'data-arquivo'
+    ];
+
+    const CITATIONS = /^(?:citar (?:web|jornal|periódico|revista|livro|vídeo|episódio|relatório|mapa|tese|comunicado de imprensa)|cite (?:web|news|journal|book|magazine|report|conference|press release|video|episode|encyclopedia|thesis)|citation|citação)$/i;
+
+    const PROTECTED = /<!--[\s\S]*?(?:-->|$)|<(nowiki|pre|source|syntaxhighlight|math|code|templatedata|score|gallery)\b[^>]*\/>|<(nowiki|pre|source|syntaxhighlight|math|code|templatedata|score|gallery)\b[^>]*>[\s\S]*?(?:<\/\2\s*>|$)|<[^>]*>/gi;
+
+    const clean = value => value
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .trim();
+
+    const nameOf = value => clean(value)
+        .replace(/_/g, ' ')
+        .replace(/^(?:predefinição|template)\s*:\s*/i, '')
+        .replace(/\s+/g, ' ')
+        .toLowerCase();
+
+    function templates(text) {
+        const hidden = [];
+        const ignore = new RegExp(PROTECTED.source, 'gi');
+
+        let match;
+
+        while ((match = ignore.exec(text))) {
+            hidden.push([match.index, ignore.lastIndex]);
+        }
+
+        const stack = [];
+        const result = [];
+
+        let i = 0;
+        let h = 0;
+        let links = 0;
+
+        while (i < text.length) {
+            if (h < hidden.length && i >= hidden[h][0]) {
+                i = hidden[h++][1];
+                continue;
+            }
+
+            const two = text.slice(i, i + 2);
+            const three = text.slice(i, i + 3);
+
+            if (two === '[[') {
+                links++;
+                i += 2;
+                continue;
+            }
+
+            if (two === ']]' && links) {
+                links--;
+                i += 2;
+                continue;
+            }
+
+            if (three === '{{{' || two === '{{') {
+                const width = three === '{{{' ? 3 : 2;
+
+                stack.push({
+                    start: i,
+                    width,
+                    links,
+                    pipes: []
+                });
+
+                i += width;
+                continue;
+            }
+
+            const frame = stack[stack.length - 1];
+
+            if (
+                frame &&
+                text.slice(i, i + frame.width) === '}'.repeat(frame.width)
+            ) {
+                stack.pop();
+
+                if (frame.width === 2) {
+                    result.push({
+                        ...frame,
+                        close: i,
+                        end: i + 2
+                    });
+                }
+
+                i += frame.width;
+                continue;
+            }
+
+            if (
+                frame &&
+                frame.width === 2 &&
+                text[i] === '|' &&
+                links === frame.links
+            ) {
+                frame.pipes.push(i);
+            }
+
+            i++;
+        }
+
+        return result.sort((a, b) => a.start - b.start);
+    }
+
+    function parameters(text, frame) {
+        const out = [];
+
+        frame.pipes.forEach((pipe, index) => {
+            const end = frame.pipes[index + 1] ?? frame.close;
+            const segment = text.slice(pipe + 1, end);
+            const equal = segment.indexOf('=');
+
+            if (equal < 0) {
+                return;
+            }
+
+            out.push({
+                key: nameOf(segment.slice(0, equal)),
+                start: pipe + equal + 2,
+                end,
+                raw: segment.slice(equal + 1),
+                value: clean(segment.slice(equal + 1))
+            });
+        });
+
+        return out;
+    }
+
+    function dateFromTimestamp(timestamp) {
+        if (!/^\d{14}$/.test(timestamp)) {
+            throw new Error('Data de captura inválida.');
+        }
+
+        const iso =
+            timestamp.slice(0, 4) + '-' +
+            timestamp.slice(4, 6) + '-' +
+            timestamp.slice(6, 8);
+
+        const time =
+            timestamp.slice(8, 10) + ':' +
+            timestamp.slice(10, 12) + ':' +
+            timestamp.slice(12, 14);
+
+        const date = new Date(iso + 'T' + time + 'Z');
+
+        if (
+            !Number.isFinite(date.getTime()) ||
+            date.toISOString().slice(0, 10) !== iso ||
+            date.toISOString().slice(11, 19) !== time
+        ) {
+            throw new Error('Data de captura inválida.');
+        }
+
+        return iso;
+    }
+
+    function wayback(value) {
+        const match = /^(https?):\/\/web\.archive\.org\/web\/(\d{14})(?:[a-z]+_)?\/(https?:\/\/.+)$/i.exec(value);
+
+        if (!match) {
+            return null;
+        }
+
+        return {
+            url: value.replace(/^http:/i, 'https:'),
+            timestamp: match[2],
+            date: dateFromTimestamp(match[2]),
+            original: match[3]
+        };
+    }
+
+    function sourceURL(value) {
+        const decoded = clean(value)
+            .replace(/&amp;|&#0*38;|&#x0*26;/gi, '&');
+
+        if (
+            !/^https?:\/\//i.test(decoded) ||
+            /[\s{}<>\[\]|]/.test(decoded)
+        ) {
+            return null;
+        }
+
+        try {
+            const url = new URL(decoded);
+
+            if (
+                url.username ||
+                url.password ||
+                /^(?:web\.)?archive\.org$/i.test(url.hostname)
+            ) {
+                return null;
+            }
+
+            const fragment = url.hash;
+
+            url.hash = '';
+
+            return {
+                url: url.href,
+                fragment
+            };
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function sameResource(a, b) {
+        function key(value) {
+            const url = new URL(value);
+
+            return (
+                url.hostname.replace(/^www\./, '') +
+                (url.port ? ':' + url.port : '') +
+                url.pathname +
+                url.search
+            );
+        }
+
+        try {
+            return key(a) === key(b);
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function inactiveNotices(text, frames) {
+        const notices = new Map();
+        const references = [];
+        const tags = new RegExp(PROTECTED.source, 'gi');
+        let opening = null;
+        let match;
+
+        // A mesma máscara do leitor de predefinições protege comentários,
+        // nowiki e outros blocos que podem conter exemplos de <ref>.
+        while ((match = tags.exec(text))) {
+            if (/^<ref\b/i.test(match[0]) && !/\/\s*>$/.test(match[0])) {
+                opening = { start: tags.lastIndex };
+            } else if (/^<\/ref\s*>$/i.test(match[0]) && opening) {
+                references.push({ ...opening, end: match.index });
+                opening = null;
+            }
+        }
+
+        const templateName = frame => nameOf(text.slice(
+            frame.start + 2,
+            frame.pipes[0] ?? frame.close
+        ));
+
+        const topLevel = scope => {
+            let end = -1;
+
+            return scope.filter(frame => {
+                if (frame.start < end) {
+                    return false;
+                }
+
+                end = frame.end;
+                return true;
+            });
+        };
+
+        const add = (citation, notice) => {
+            let start = notice.start;
+
+            // Retira também o espaço que separava o aviso da citação,
+            // preservando quebras de linha, comentários e o restante do texto.
+            while (start > 0 && /[\t ]/.test(text[start - 1])) {
+                start--;
+            }
+
+            const patches = notices.get(citation.start) || [];
+
+            patches.push({ start, end: notice.end, value: '' });
+            notices.set(citation.start, patches);
+        };
+
+        for (const reference of references) {
+            const scope = topLevel(frames.filter(frame =>
+                frame.start >= reference.start && frame.end <= reference.end
+            ));
+            const citations = scope.filter(frame => CITATIONS.test(templateName(frame)));
+
+            // Com várias citações no mesmo <ref>, o alcance do aviso é ambíguo.
+            if (citations.length !== 1) {
+                continue;
+            }
+
+            scope.filter(frame => templateName(frame) === 'ligação inativa')
+                .forEach(notice => add(citations[0], notice));
+        }
+
+        // Também aceita avisos imediatamente após citações em bibliografias,
+        // fora de <ref>, sem alcançar avisos de outras entradas.
+        let previous = null;
+
+        for (const frame of topLevel(frames)) {
+            if (references.some(reference =>
+                frame.start >= reference.start && frame.end <= reference.end
+            )) {
+                previous = null;
+                continue;
+            }
+
+            const name = templateName(frame);
+
+            if (
+                name === 'ligação inativa' && previous &&
+                !clean(text.slice(previous.end, frame.start))
+            ) {
+                add(previous.citation, frame);
+                previous.end = frame.end;
+            } else {
+                previous = CITATIONS.test(name)
+                    ? { citation: frame, end: frame.end }
+                    : null;
+            }
+        }
+
+        return notices;
+    }
+
+    function plan(text) {
+        const jobs = [];
+        const skipped = [];
+        const frames = templates(text);
+        const notices = inactiveNotices(text, frames);
+
+        let enclosingEnd = -1;
+
+        for (const frame of frames) {
+            const name = nameOf(
+                text.slice(
+                    frame.start + 2,
+                    frame.pipes[0] ?? frame.close
+                )
+            );
+
+            if (
+                !CITATIONS.test(name) ||
+                frame.start < enclosingEnd
+            ) {
+                continue;
+            }
+
+            enclosingEnd = frame.end;
+
+            const params = parameters(text, frame);
+
+            const urls = params.filter(
+                param => URL_KEYS.includes(param.key)
+            );
+
+            const archives = params.filter(
+                param => ARCHIVE_KEYS.includes(param.key)
+            );
+
+            const dates = params.filter(
+                param => DATE_KEYS.includes(param.key)
+            );
+
+            const title =
+                params.find(
+                    param => ['título', 'titulo', 'title'].includes(param.key)
+                )?.value ||
+                urls[0]?.value ||
+                name;
+
+            // O parâmetro wayb já fornece o arquivo e a data à predefinição.
+            // Preserva qualquer valor preenchido, inclusive valores dinâmicos.
+            if (params.some(param => param.key === 'wayb' && param.value)) {
+                skipped.push({
+                    title,
+                    reason: 'Parâmetro wayb preenchido: referência preservada.'
+                });
+
+                continue;
+            }
+
+            if (
+                urls.length > 1 ||
+                archives.length > 1 ||
+                dates.length > 1
+            ) {
+                skipped.push({
+                    title,
+                    reason: 'Parâmetros de URL ou arquivo duplicados.'
+                });
+
+                continue;
+            }
+
+            const archive = archives[0];
+            const date = dates[0];
+            const source = urls[0] && sourceURL(urls[0].value);
+
+            const job = {
+                frame,
+                name,
+                archive,
+                date,
+                title,
+                source,
+                inactive: notices.get(frame.start) || []
+            };
+
+            if (archive?.value) {
+                if (!date?.value || job.inactive.length) {
+                    let existing;
+
+                    try {
+                        existing = wayback(archive.value);
+                    } catch (_) {
+                        // Preserva arquivos existentes com datas inválidas.
+                    }
+
+                    const verifyExisting = Boolean(
+                        job.inactive.length && existing && source &&
+                        sameResource(existing.original, source.url)
+                    );
+
+                    if (existing && (!job.inactive.length || verifyExisting)) {
+                        jobs.push({
+                            ...job,
+                            existing,
+                            verifyExisting
+                        });
+
+                        continue;
+                    }
+                }
+
+                skipped.push({
+                    title,
+                    reason: 'Arquivo existente preservado.'
+                });
+            } else if (date?.value) {
+                skipped.push({
+                    title,
+                    reason: 'Data de arquivo sem URL: conferir manualmente.'
+                });
+            } else if (source) {
+                jobs.push(job);
+            } else if (urls.length) {
+                skipped.push({
+                    title,
+                    reason: 'URL já arquivada, dinâmica ou não reconhecida.'
+                });
+            }
+        }
+
+        return {
+            jobs,
+            skipped
+        };
+    }
+
+    function patchesFor(text, job, snapshot) {
+        if (!snapshot) {
+            return [];
+        }
+
+        const patches = [];
+        const additions = [];
+
+        function fill(field, key, value) {
+            if (field) {
+                patches.push({
+                    start: field.start,
+                    end: field.start,
+                    value,
+                    rank: 0
+                });
+            } else {
+                additions.push([key, value]);
+            }
+        }
+
+        const english = /^(?:cite |citation$)/.test(job.name);
+
+        if (!job.existing) {
+            fill(
+                job.archive,
+                english ? 'archive-url' : 'arquivourl',
+                snapshot.url
+            );
+        }
+
+        if (!job.date?.value) {
+            fill(
+                job.date,
+                english ? 'archive-date' : 'arquivodata',
+                snapshot.date
+            );
+        }
+
+        if (additions.length) {
+            let position = job.frame.close;
+
+            while (
+                position > job.frame.start &&
+                /\s/.test(text[position - 1])
+            ) {
+                position--;
+            }
+
+            const body = text.slice(
+                job.frame.start,
+                job.frame.close
+            );
+
+            const line = /\n([\t ]*)\|/.exec(body);
+            const newline = body.includes('\r\n') ? '\r\n' : '\n';
+
+            const separator = line
+                ? newline + line[1] + '|'
+                : ' |';
+
+            patches.push({
+                start: position,
+                end: position,
+                rank: 1,
+                value: additions.map(
+                    ([key, value]) => separator + key + '=' + value
+                ).join('')
+            });
+        }
+
+        return patches.concat(job.inactive || []);
+    }
+
+    function applyPatches(text, patches) {
+        return patches
+            .slice()
+            .sort(
+                (a, b) =>
+                    b.start - a.start ||
+                    (b.rank || 0) - (a.rank || 0)
+            )
+            .reduce(
+                (value, patch) =>
+                    value.slice(0, patch.start) +
+                    patch.value +
+                    value.slice(patch.end),
+                text
+            );
+    }
+
+    function editSummary(current, previous, count) {
+        const snippet =
+            'Arquivando ' +
+            count +
+            (count === 1 ? ' referência' : ' referências') +
+            ' com o [[User:Heylenny/ArquivarReferências|script]] #ArquivarReferências';
+
+        const value =
+            previous && current.includes(previous)
+                ? current.replace(previous, snippet)
+                : (current.trim() ? current.trim() + '; ' : '') + snippet;
+
+        return {
+            value,
+            snippet
+        };
+    }
+
+    async function lookup(url, signal, request = fetch) {
+        const endpoint =
+            'https://archive.org/wayback/available?url=' +
+            encodeURIComponent(url);
+
+        const controller = new AbortController();
+        const abort = () => controller.abort();
+
+        if (signal?.aborted) {
+            abort();
+        }
+
+        signal?.addEventListener('abort', abort, {
+            once: true
+        });
+
+        const timer = setTimeout(abort, 20000);
+
+        try {
+            const response = await request(endpoint, {
+                signal: controller.signal,
+                credentials: 'omit',
+                referrerPolicy: 'no-referrer'
+            });
+
+            if (!response.ok) {
+                throw new Error(
+                    'Wayback respondeu HTTP ' + response.status + '.'
+                );
+            }
+
+            const data = await response.json();
+
+            if (
+                !data ||
+                typeof data !== 'object' ||
+                !data.archived_snapshots ||
+                typeof data.archived_snapshots !== 'object'
+            ) {
+                throw new Error('Resposta inesperada do Wayback.');
+            }
+
+            const closest = data.archived_snapshots.closest;
+
+            if (!closest) {
+                return null;
+            }
+
+            if (
+                closest.available !== true ||
+                String(closest.status) !== '200'
+            ) {
+                return null;
+            }
+
+            const snapshot = wayback(closest.url || '');
+
+            if (
+                !snapshot ||
+                snapshot.timestamp !== closest.timestamp
+            ) {
+                throw new Error(
+                    'URL e data de captura inconsistentes.'
+                );
+            }
+
+            if (!sameResource(snapshot.original, url)) {
+                throw new Error(
+                    'A captura retornada aponta para outra URL; conferir manualmente.'
+                );
+            }
+
+            return snapshot;
+        } catch (error) {
+            if (signal?.aborted) {
+                throw new DOMException('Cancelado.', 'AbortError');
+            }
+
+            if (error.name === 'AbortError') {
+                throw new Error(
+                    'O Wayback não respondeu em 20 segundos.'
+                );
+            }
+
+            throw error;
+        } finally {
+            clearTimeout(timer);
+            signal?.removeEventListener('abort', abort);
+        }
+    }
+
+    if (
+        typeof module === 'object' &&
+        module.exports &&
+        typeof window === 'undefined'
+    ) {
+        module.exports = {
+            templates,
+            parameters,
+            dateFromTimestamp,
+            wayback,
+            sourceURL,
+            sameResource,
+            plan,
+            patchesFor,
+            applyPatches,
+            editSummary,
+            lookup
+        };
+
+        return;
+    }
+
+    if (
+        typeof mw === 'undefined' ||
+        window.LennyWaybackReferences
+    ) {
+        return;
+    }
+
+    window.LennyWaybackReferences = {
+        version: VERSION
+    };
+
+    mw.loader.using([
+        'mediawiki.util',
+        'jquery.textSelection'
+    ]).then(function () {
+        let autoStartRequested =
+            mw.util.getParamValue(AUTOSTART_PARAM) === '1';
+
+        function addArchiveTab() {
+            if (
+                document.getElementById('ca-arquivar-referencias') ||
+                mw.config.get('wgAction') !== 'view' ||
+                mw.config.get('wgPageContentModel') !== 'wikitext' ||
+                !(mw.config.get('wgArticleId') > 0) ||
+                mw.config.get('wgNamespaceNumber') < 0 ||
+                mw.config.get('wgIsProbablyEditable') === false
+            ) {
+                return;
+            }
+
+            const portletId = [
+                'p-views',
+                'p-cactions',
+                'p-tb',
+                'p-navigation'
+            ].find(id => document.getElementById(id));
+
+            const portlet = document.getElementById(portletId);
+
+            if (!portlet) {
+                return;
+            }
+
+            const url = mw.util.getUrl(
+                mw.config.get('wgPageName'),
+                {
+                    action: 'edit',
+                    veswitched: '1',
+                    [AUTOSTART_PARAM]: '1'
+                }
+            );
+
+            const historyTab =
+                document.getElementById('ca-history');
+
+            const nextNode =
+                historyTab && portlet.contains(historyTab)
+                    ? historyTab
+                    : undefined;
+
+            mw.util.addPortletLink(
+                portletId,
+                url,
+                'Arquivar referências',
+                'ca-arquivar-referencias',
+                'Abrir o código-fonte e buscar capturas no Wayback',
+                null,
+                nextNode
+            );
+        }
+
+        function autoStart(button) {
+            if (!autoStartRequested) {
+                return;
+            }
+
+            autoStartRequested = false;
+
+            try {
+                const url = new URL(window.location.href);
+
+                url.searchParams.delete(AUTOSTART_PARAM);
+
+                window.history.replaceState(
+                    window.history.state,
+                    '',
+                    url.href
+                );
+            } catch (_) {
+                // A busca pode continuar mesmo sem limpar o parâmetro da URL.
+            }
+
+            setTimeout(() => button.click(), 0);
+        }
+
+        function install() {
+            const textbox =
+                document.getElementById('wpTextbox1');
+
+            if (
+                !textbox ||
+                document.getElementById('lenny-wayback-panel') ||
+                mw.config.get('wgPageContentModel') !== 'wikitext'
+            ) {
+                return;
+            }
+
+            const $box = jQuery(textbox);
+
+            const read = () =>
+                $box.textSelection('getContents');
+
+            const write = value => {
+                $box.textSelection('setContents', value);
+
+                textbox.dispatchEvent(
+                    new Event('input', {
+                        bubbles: true
+                    })
+                );
+            };
+
+            const panel = document.createElement('div');
+
+            panel.id = 'lenny-wayback-panel';
+
+            panel.style.cssText =
+                'margin:8px 0;' +
+                'padding:10px;' +
+                'border:1px solid #a2a9b1;' +
+                'border-radius:4px;' +
+                'line-height:1.6';
+
+            const start = document.createElement('button');
+
+            start.type = 'button';
+            start.textContent = 'Arquivar referências';
+
+            const cancel = document.createElement('button');
+
+            cancel.type = 'button';
+            cancel.textContent = 'Cancelar';
+            cancel.hidden = true;
+
+            const undo = document.createElement('button');
+
+            undo.type = 'button';
+            undo.textContent = 'Desfazer arquivamento';
+            undo.hidden = true;
+
+            const status = document.createElement('span');
+
+            status.setAttribute('role', 'status');
+            status.style.marginLeft = '8px';
+
+            status.textContent =
+                'Wayback: captura mais recente disponível. Revisar antes de publicar.';
+
+            const details = document.createElement('details');
+
+            details.hidden = true;
+
+            const summary = document.createElement('summary');
+
+            summary.textContent =
+                'Ver resultados e abrir capturas';
+
+            const list = document.createElement('ul');
+
+            details.append(summary, list);
+
+            panel.append(
+                start,
+                ' ',
+                cancel,
+                ' ',
+                undo,
+                status,
+                details
+            );
+
+            const editor =
+                textbox.closest('.wikiEditor-ui') ||
+                textbox;
+
+            editor.parentNode.insertBefore(panel, editor);
+
+            let running = false;
+            let controller;
+            let last = null;
+            let archivedCount = 0;
+            let automaticSummary = '';
+
+            function report(title, message, url) {
+                const item = document.createElement('li');
+
+                item.append(
+                    document.createTextNode(
+                        title + ' — ' + message
+                    )
+                );
+
+                if (url) {
+                    const link = document.createElement('a');
+
+                    link.href = url;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    link.textContent = ' Abrir captura';
+
+                    item.append(link);
+                }
+
+                list.append(item);
+                details.hidden = false;
+            }
+
+            cancel.addEventListener('click', () => {
+                controller?.abort();
+            });
+
+            undo.addEventListener('click', () => {
+                if (!last) {
+                    return;
+                }
+
+                if (read() !== last.after) {
+                    status.textContent =
+                        'Há outras edições depois do arquivamento. ' +
+                        'Use o histórico de desfazer do editor para preservá-las.';
+
+                    return;
+                }
+
+                write(last.before);
+
+                const summaryField =
+                    document.getElementById('wpSummary');
+
+                if (
+                    summaryField &&
+                    summaryField.value === last.summaryAfter
+                ) {
+                    summaryField.value = last.summaryBefore;
+
+                    summaryField.dispatchEvent(
+                        new Event('input', {
+                            bubbles: true
+                        })
+                    );
+
+                    summaryField.dispatchEvent(
+                        new Event('change', {
+                            bubbles: true
+                        })
+                    );
+                }
+
+                archivedCount = last.countBefore;
+                automaticSummary = last.automaticBefore;
+
+                last = null;
+                undo.hidden = true;
+
+                status.textContent =
+                    'Arquivamento desfeito no editor.';
+            });
+
+            start.addEventListener('click', async function () {
+                if (running) {
+                    return;
+                }
+
+                running = true;
+                start.disabled = true;
+                cancel.hidden = false;
+                undo.hidden = true;
+
+                controller = new AbortController();
+
+                list.replaceChildren();
+                details.hidden = true;
+
+                const before = read();
+                const changes = [];
+                const cache = new Map();
+
+                let changed = 0;
+                let missing = 0;
+                let errors = 0;
+                let consecutiveErrors = 0;
+                let done = 0;
+                let stopped = false;
+
+                try {
+                    const { jobs, skipped } = plan(before);
+
+                    skipped.forEach(row => {
+                        report(row.title, row.reason);
+                    });
+
+                    for (const job of jobs) {
+                        if (controller.signal.aborted) {
+                            throw new DOMException(
+                                'Cancelado.',
+                                'AbortError'
+                            );
+                        }
+
+                        status.textContent =
+                            'Consultando ' +
+                            (++done) +
+                            '/' +
+                            jobs.length +
+                            '…';
+
+                        try {
+                            let snapshot = job.existing;
+
+                            if (!snapshot || job.verifyExisting) {
+                                if (!cache.has(job.source.url)) {
+                                    if (cache.size) {
+                                        await new Promise(resolve => {
+                                            setTimeout(resolve, 400);
+                                        });
+                                    }
+
+                                    const found = await lookup(
+                                        job.source.url,
+                                        controller.signal
+                                    );
+
+                                    cache.set(
+                                        job.source.url,
+                                        found
+                                    );
+                                }
+
+                                snapshot = cache.get(
+                                    job.source.url
+                                );
+                            }
+
+                            consecutiveErrors = 0;
+
+                            if (!snapshot) {
+                                missing++;
+
+                                report(
+                                    job.title,
+                                    'Sem captura disponível na API.'
+                                );
+
+                                continue;
+                            }
+
+                            const selected = job.existing || {
+                                ...snapshot,
+                                url: snapshot.url + job.source.fragment
+                            };
+
+                            changes.push(
+                                ...patchesFor(
+                                    before,
+                                    job,
+                                    selected
+                                )
+                            );
+
+                            changed++;
+
+                            report(
+                                job.title,
+                                (
+                                    job.existing
+                                        ? (job.date?.value
+                                            ? 'Arquivo confirmado: '
+                                            : 'Data completada: ')
+                                        : 'Arquivo encontrado: '
+                                ) + selected.date +
+                                (job.inactive.length
+                                    ? '; aviso de ligação inativa removido.'
+                                    : ''),
+                                selected.url
+                            );
+                        } catch (error) {
+                            if (controller.signal.aborted) {
+                                throw error;
+                            }
+
+                            errors++;
+                            consecutiveErrors++;
+
+                            report(
+                                job.title,
+                                'Falha na consulta: ' +
+                                error.message
+                            );
+
+                            if (consecutiveErrors >= 3) {
+                                stopped = true;
+
+                                report(
+                                    'Consulta interrompida',
+                                    'Três falhas consecutivas. ' +
+                                    'Tente novamente mais tarde; ' +
+                                    (jobs.length - done) +
+                                    ' referência(s) não consultada(s).'
+                                );
+
+                                break;
+                            }
+                        }
+                    }
+
+                    if (controller.signal.aborted) {
+                        throw new DOMException(
+                            'Cancelado.',
+                            'AbortError'
+                        );
+                    }
+
+                    if (read() !== before) {
+                        status.textContent =
+                            'O texto mudou durante a busca. ' +
+                            'Nada foi inserido. ' +
+                            'Clique novamente para trabalhar sobre a versão atual.';
+
+                        return;
+                    }
+
+                    if (changes.length) {
+                        const after = applyPatches(
+                            before,
+                            changes
+                        );
+
+                        const summaryField =
+                            document.getElementById('wpSummary');
+
+                        const summaryBefore =
+                            summaryField?.value;
+
+                        const countBefore = archivedCount;
+                        const automaticBefore = automaticSummary;
+
+                        write(after);
+
+                        archivedCount += changed;
+
+                        let summaryAfter;
+
+                        if (summaryField) {
+                            const updated = editSummary(
+                                summaryField.value,
+                                automaticSummary,
+                                archivedCount
+                            );
+
+                            summaryField.value = updated.value;
+                            automaticSummary = updated.snippet;
+                            summaryAfter = updated.value;
+
+                            summaryField.dispatchEvent(
+                                new Event('input', {
+                                    bubbles: true
+                                })
+                            );
+
+                            summaryField.dispatchEvent(
+                                new Event('change', {
+                                    bubbles: true
+                                })
+                            );
+                        }
+
+                        last = {
+                            before,
+                            after,
+                            summaryBefore,
+                            summaryAfter,
+                            countBefore,
+                            automaticBefore
+                        };
+                    }
+
+                    status.textContent =
+                        changed +
+                        ' referência(s) atualizada(s); ' +
+                        missing +
+                        ' sem captura; ' +
+                        errors +
+                        ' falha(s).' +
+                        (stopped ? ' Consulta interrompida.' : '') +
+                        ' Confira as capturas e use «Mostrar alterações» antes de publicar.';
+                } catch (error) {
+                    status.textContent =
+                        controller.signal.aborted
+                            ? 'Cancelado. Nenhuma alteração desta consulta foi inserida.'
+                            : 'Não foi possível concluir: ' + error.message;
+                } finally {
+                    running = false;
+                    start.disabled = false;
+                    cancel.hidden = true;
+                    undo.hidden = !last;
+                }
+            });
+
+            autoStart(start);
+        }
+
+        jQuery(function () {
+            addArchiveTab();
+            install();
+        });
+
+        mw.hook('wikipage.editform').add(install);
+    });
+}());
