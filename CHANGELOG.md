@@ -1,6 +1,10 @@
 # Changelog
 
-Dates are the first public revision of each version, in UTC. The first four versions originally appeared as 1.0.0 through 1.0.3. This history follows the numbering adopted in 0.0.4. [Portuguese version history](https://pt.wikipedia.org/wiki/Usuário:Heylenny/ArquivarReferências/Changelog)
+Version history of [Archive References](https://meta.wikimedia.org/wiki/User:Heylenny/ArchiveReferences). The release notes are maintained on [GitHub](https://github.com/heylenny/ArquivarReferencias/blob/main/CHANGELOG.md) and published automatically on this page.
+
+Dates indicate the first public revision of each version, in UTC. The history of the first four versions was reconstructed from public revisions of the script. Originally labeled 1.0.0 through 1.0.3, they appear here as 0.0.0 through 0.0.3, following the numbering adopted in version 0.0.4.
+
+[Portuguese version history on Wikipedia](https://pt.wikipedia.org/wiki/Usuário:Heylenny/ArquivarReferências/Changelog)
 
 ## 0.0.0 — 26 November 2026
 
