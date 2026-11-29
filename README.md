@@ -16,4 +16,4 @@ Updates on Wikipedia and GitHub are currently synchronized manually.
 
 ## Development
 
-Heylenny developed Archive References with assistance from OpenAI Codex.
+This script was developed with assistance from Codex.
