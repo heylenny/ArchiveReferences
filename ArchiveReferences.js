@@ -754,7 +754,7 @@
                 mw.config.get('wgPageName'),
                 {
                     action: 'edit',
-                    venoscript: '1',
+                    venoautoload: '1',
                     [AUTOSTART_PARAM]: '1'
                 }
             );
