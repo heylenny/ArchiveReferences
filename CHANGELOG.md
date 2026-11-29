@@ -1,0 +1,37 @@
+# Changelog
+
+Dates are the first public revision of each version, in UTC. The first four versions originally appeared as 1.0.0 through 1.0.3. This history follows the numbering adopted in 0.0.4. [Portuguese version history](https://pt.wikipedia.org/wiki/Usuário:Heylenny/ArquivarReferências/Changelog)
+
+## 0.0.0 — 26 November 2026
+
+- **Wayback lookup.** Find the latest available snapshot for supported English and Portuguese citation templates. Preserve existing archive URLs and fill in missing dates when the timestamp is available.
+- **Citation checks.** Verify that the snapshot matches the cited URL. Skip ambiguous parameters and preserve comments and protected markup.
+- **Editor panel.** Follow progress, open snapshots, cancel a search, or undo its changes. If the article text changes during a search, discard that run. Editors review and publish the changes themselves.
+
+## 0.0.1 — 26 November 2026
+
+- **Edit summary.** Add the number of updated citations and a link to the script. Preserve the editor’s own text and update the count on repeated runs.
+- **Undo.** Restore the previous count and, if the editor has not modified it, the previous summary. Reformat the code for easier maintenance.
+
+## 0.0.2 — 26 November 2026
+
+- **Article shortcut.** Open the source editor and start the search from the article tabs or tools menu. Opening the source editor normally leaves the search under the editor’s control.
+- **Documentation and tracking.** Revise the installation and usage instructions, update links after page renames, and standardize the Portuguese edit summary with the script link and `#ArquivarReferências`.
+
+## 0.0.3 — 27 November 2026
+
+- **Existing archives.** Preserve citations with a populated `wayb` parameter, including dynamic values. Empty and comment-only values still allow a lookup.
+- **Parameter aliases.** Recognize `urlarquivo` and `urlarchivo` to avoid adding a second archive URL.
+
+## 0.0.4 — 27 November 2026
+
+- **Dead-link notices.** Remove a matching `{{Ligação inativa}}` notice when a capture is confirmed, including for citations that already have an archive URL and date. Keep the notice if the lookup fails, finds no capture, or its scope is ambiguous.
+- **Markup handling.** Recognize notice parameters and variations in case, spacing, and underscores. Preserve notices inside comments, protected markup, and other templates’ parameters.
+- **Results and undo.** Report notice removal, count the citation as updated, and restore the notice when the editor undoes the change.
+
+## 0.0.5 — 29 November 2026
+
+- **English and Portuguese interface.** Show buttons, progress, and results in the editor’s interface language, with English as the fallback.
+- **English Wikipedia editor.** Open the classic source editor from the archive shortcut so the progress panel and snapshot links stay visible for that edit.
+- **Edit summaries.** Include the script version and support the 2017 wikitext editor’s publish dialog. Use `#ArchiveReferences` and a Meta-Wiki script link on English Wikipedia, and `#ArquivarReferências` and the local documentation link on Portuguese Wikipedia.
+- **Distribution.** Publish the shared script on Meta-Wiki and maintain its development history on GitHub. [Meta-Wiki documentation](https://meta.wikimedia.org/wiki/User:Heylenny/ArchiveReferences)
