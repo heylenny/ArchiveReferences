@@ -1,13 +1,18 @@
 /**
- * Arquivar referências no Wayback — v0.0.4
+ * Arquivar referências no Wayback — v0.0.5
  * COMO USAR:
  * https://pt.wikipedia.org/wiki/Usuário:Heylenny/ArquivarReferências
  */
 (function () {
     'use strict';
 
-    const VERSION = '0.0.4';
+    const VERSION = '0.0.5';
     const AUTOSTART_PARAM = 'arquivarReferencias';
+
+    function label(portuguese, english) {
+        const language = typeof mw === 'undefined' ? 'pt' : mw.config.get('wgUserLanguage');
+        return /^pt(?:-|$)/i.test(language) ? portuguese : english;
+    }
 
     const URL_KEYS = ['url'];
 
@@ -156,7 +161,7 @@
 
     function dateFromTimestamp(timestamp) {
         if (!/^\d{14}$/.test(timestamp)) {
-            throw new Error('Data de captura inválida.');
+            throw new Error(label('Data de captura inválida.', "Invalid capture date."));
         }
 
         const iso =
@@ -176,7 +181,7 @@
             date.toISOString().slice(0, 10) !== iso ||
             date.toISOString().slice(11, 19) !== time
         ) {
-            throw new Error('Data de captura inválida.');
+            throw new Error(label('Data de captura inválida.', "Invalid capture date."));
         }
 
         return iso;
@@ -398,7 +403,7 @@
             if (params.some(param => param.key === 'wayb' && param.value)) {
                 skipped.push({
                     title,
-                    reason: 'Parâmetro wayb preenchido: referência preservada.'
+                    reason: label('Parâmetro wayb preenchido: referência preservada.', "Existing wayb parameter: citation preserved.")
                 });
 
                 continue;
@@ -411,7 +416,7 @@
             ) {
                 skipped.push({
                     title,
-                    reason: 'Parâmetros de URL ou arquivo duplicados.'
+                    reason: label('Parâmetros de URL ou arquivo duplicados.', "Duplicate URL or archive parameters.")
                 });
 
                 continue;
@@ -459,19 +464,19 @@
 
                 skipped.push({
                     title,
-                    reason: 'Arquivo existente preservado.'
+                    reason: label('Arquivo existente preservado.', "Existing archive preserved.")
                 });
             } else if (date?.value) {
                 skipped.push({
                     title,
-                    reason: 'Data de arquivo sem URL: conferir manualmente.'
+                    reason: label('Data de arquivo sem URL: conferir manualmente.', "Archive date without a URL: check manually.")
                 });
             } else if (source) {
                 jobs.push(job);
             } else if (urls.length) {
                 skipped.push({
                     title,
-                    reason: 'URL já arquivada, dinâmica ou não reconhecida.'
+                    reason: label('URL já arquivada, dinâmica ou não reconhecida.', "Already archived, dynamic or unrecognized URL.")
                 });
             }
         }
@@ -574,7 +579,9 @@
     }
 
     function editSummary(current, previous, count) {
-        const snippet =
+        const snippet = typeof mw !== 'undefined' && mw.config.get('wgDBname') === 'enwiki'
+            ? 'Archiving ' + count + (count === 1 ? ' reference' : ' references') + ' #ArquivarReferências'
+            :
             'Arquivando ' +
             count +
             (count === 1 ? ' referência' : ' referências') +
@@ -618,7 +625,7 @@
 
             if (!response.ok) {
                 throw new Error(
-                    'Wayback respondeu HTTP ' + response.status + '.'
+                    label('Wayback respondeu HTTP ', "Wayback returned HTTP ") + response.status + '.'
                 );
             }
 
@@ -630,7 +637,7 @@
                 !data.archived_snapshots ||
                 typeof data.archived_snapshots !== 'object'
             ) {
-                throw new Error('Resposta inesperada do Wayback.');
+                throw new Error(label('Resposta inesperada do Wayback.', "Unexpected Wayback response."));
             }
 
             const closest = data.archived_snapshots.closest;
@@ -653,25 +660,25 @@
                 snapshot.timestamp !== closest.timestamp
             ) {
                 throw new Error(
-                    'URL e data de captura inconsistentes.'
+                    label('URL e data de captura inconsistentes.', "Archive URL and date do not match.")
                 );
             }
 
             if (!sameResource(snapshot.original, url)) {
                 throw new Error(
-                    'A captura retornada aponta para outra URL; conferir manualmente.'
+                    label('A captura retornada aponta para outra URL; conferir manualmente.', "Capture points to another URL. Check manually.")
                 );
             }
 
             return snapshot;
         } catch (error) {
             if (signal?.aborted) {
-                throw new DOMException('Cancelado.', 'AbortError');
+                throw new DOMException(label('Cancelado.', "Cancelled."), 'AbortError');
             }
 
             if (error.name === 'AbortError') {
                 throw new Error(
-                    'O Wayback não respondeu em 20 segundos.'
+                    label('O Wayback não respondeu em 20 segundos.', "Wayback timed out after 20 seconds.")
                 );
             }
 
@@ -751,7 +758,7 @@
                 mw.config.get('wgPageName'),
                 {
                     action: 'edit',
-                    veswitched: '1',
+                    venoscript: '1',
                     [AUTOSTART_PARAM]: '1'
                 }
             );
@@ -767,9 +774,9 @@
             mw.util.addPortletLink(
                 portletId,
                 url,
-                'Arquivar referências',
+                label('Arquivar referências', "Archive references"),
                 'ca-arquivar-referencias',
-                'Abrir o código-fonte e buscar capturas no Wayback',
+                label('Abrir o código-fonte e buscar capturas no Wayback', "Open the source editor and search Wayback for captures"),
                 null,
                 nextNode
             );
@@ -840,18 +847,18 @@
             const start = document.createElement('button');
 
             start.type = 'button';
-            start.textContent = 'Arquivar referências';
+            start.textContent = label('Arquivar referências', "Archive references");
 
             const cancel = document.createElement('button');
 
             cancel.type = 'button';
-            cancel.textContent = 'Cancelar';
+            cancel.textContent = label('Cancelar', "Cancel");
             cancel.hidden = true;
 
             const undo = document.createElement('button');
 
             undo.type = 'button';
-            undo.textContent = 'Desfazer arquivamento';
+            undo.textContent = label('Desfazer arquivamento', "Undo archiving");
             undo.hidden = true;
 
             const status = document.createElement('span');
@@ -860,7 +867,7 @@
             status.style.marginLeft = '8px';
 
             status.textContent =
-                'Wayback: captura mais recente disponível. Revisar antes de publicar.';
+                label('Wayback: captura mais recente disponível. Revisar antes de publicar.', "Searches for the latest available capture. Review before publishing.");
 
             const details = document.createElement('details');
 
@@ -869,7 +876,7 @@
             const summary = document.createElement('summary');
 
             summary.textContent =
-                'Ver resultados e abrir capturas';
+                label('Ver resultados e abrir capturas', "View results and open captures");
 
             const list = document.createElement('ul');
 
@@ -912,7 +919,7 @@
                     link.href = url;
                     link.target = '_blank';
                     link.rel = 'noopener noreferrer';
-                    link.textContent = ' Abrir captura';
+                    link.textContent = label(' Abrir captura', " Open capture");
 
                     item.append(link);
                 }
@@ -932,8 +939,8 @@
 
                 if (read() !== last.after) {
                     status.textContent =
-                        'Há outras edições depois do arquivamento. ' +
-                        'Use o histórico de desfazer do editor para preservá-las.';
+                        label('Há outras edições depois do arquivamento. ', "Other edits followed archiving. ") +
+                        label('Use o histórico de desfazer do editor para preservá-las.', "Use the editor’s undo history to preserve them.");
 
                     return;
                 }
@@ -969,7 +976,7 @@
                 undo.hidden = true;
 
                 status.textContent =
-                    'Arquivamento desfeito no editor.';
+                    label('Arquivamento desfeito no editor.', "Archiving undone in the editor.");
             });
 
             start.addEventListener('click', async function () {
@@ -1008,13 +1015,13 @@
                     for (const job of jobs) {
                         if (controller.signal.aborted) {
                             throw new DOMException(
-                                'Cancelado.',
+                                label('Cancelado.', "Cancelled."),
                                 'AbortError'
                             );
                         }
 
                         status.textContent =
-                            'Consultando ' +
+                            label('Consultando ', "Checking ") +
                             (++done) +
                             '/' +
                             jobs.length +
@@ -1054,7 +1061,7 @@
 
                                 report(
                                     job.title,
-                                    'Sem captura disponível na API.'
+                                    label('Sem captura disponível na API.', "No capture available from the API.")
                                 );
 
                                 continue;
@@ -1080,12 +1087,12 @@
                                 (
                                     job.existing
                                         ? (job.date?.value
-                                            ? 'Arquivo confirmado: '
-                                            : 'Data completada: ')
-                                        : 'Arquivo encontrado: '
+                                            ? label('Arquivo confirmado: ', "Archive confirmed: ")
+                                            : label('Data completada: ', "Date added: "))
+                                        : label('Arquivo encontrado: ', "Archive found: ")
                                 ) + selected.date +
                                 (job.inactive.length
-                                    ? '; aviso de ligação inativa removido.'
+                                    ? label('; aviso de ligação inativa removido.', "; dead link notice removed.")
                                     : ''),
                                 selected.url
                             );
@@ -1099,7 +1106,7 @@
 
                             report(
                                 job.title,
-                                'Falha na consulta: ' +
+                                label('Falha na consulta: ', "Lookup failed: ") +
                                 error.message
                             );
 
@@ -1107,11 +1114,11 @@
                                 stopped = true;
 
                                 report(
-                                    'Consulta interrompida',
-                                    'Três falhas consecutivas. ' +
-                                    'Tente novamente mais tarde; ' +
+                                    label('Consulta interrompida', "Search stopped"),
+                                    label('Três falhas consecutivas. ', "Three consecutive failures. ") +
+                                    label('Tente novamente mais tarde; ', "Try again later. Unchecked references: ") +
                                     (jobs.length - done) +
-                                    ' referência(s) não consultada(s).'
+                                    label(' referência(s) não consultada(s).', ".")
                                 );
 
                                 break;
@@ -1121,16 +1128,16 @@
 
                     if (controller.signal.aborted) {
                         throw new DOMException(
-                            'Cancelado.',
+                            label('Cancelado.', "Cancelled."),
                             'AbortError'
                         );
                     }
 
                     if (read() !== before) {
                         status.textContent =
-                            'O texto mudou durante a busca. ' +
-                            'Nada foi inserido. ' +
-                            'Clique novamente para trabalhar sobre a versão atual.';
+                            label('O texto mudou durante a busca. ', "The text changed during the search. ") +
+                            label('Nada foi inserido. ', "No changes were applied. ") +
+                            label('Clique novamente para trabalhar sobre a versão atual.', "Run the search again on the current text.");
 
                         return;
                     }
@@ -1192,18 +1199,18 @@
 
                     status.textContent =
                         changed +
-                        ' referência(s) atualizada(s); ' +
+                        label(' referência(s) atualizada(s); ', " reference(s) updated; ") +
                         missing +
-                        ' sem captura; ' +
+                        label(' sem captura; ', " without captures; ") +
                         errors +
-                        ' falha(s).' +
-                        (stopped ? ' Consulta interrompida.' : '') +
-                        ' Confira as capturas e use «Mostrar alterações» antes de publicar.';
+                        label(' falha(s).', " failure(s).") +
+                        (stopped ? label(' Consulta interrompida.', " Search stopped.") : '') +
+                        label(' Confira as capturas e use «Mostrar alterações» antes de publicar.', " Review the captures and use “Show changes” before publishing.");
                 } catch (error) {
                     status.textContent =
                         controller.signal.aborted
-                            ? 'Cancelado. Nenhuma alteração desta consulta foi inserida.'
-                            : 'Não foi possível concluir: ' + error.message;
+                            ? label('Cancelado. Nenhuma alteração desta consulta foi inserida.', "Cancelled. No changes from this search were applied.")
+                            : label('Não foi possível concluir: ', "Could not finish: ") + error.message;
                 } finally {
                     running = false;
                     start.disabled = false;
