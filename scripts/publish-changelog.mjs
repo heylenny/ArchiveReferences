@@ -23,7 +23,7 @@ const pages = [
           english.replace(/^# Changelog\s*/, '').split('\n').map(toWikitext).join('\n') },
     { host: 'pt.wikipedia.org', title: 'User:Heylenny/ArquivarReferências/Changelog',
       text: 'Histórico atualizado a partir do [' + repository + 'docs/CHANGELOG.pt.wiki arquivo em português no GitHub].\n\n' +
-          portuguese.replace('Esta página é atualizada manualmente, reconstituído a partir das revisões públicas do código, disponíveis no histórico de edições. ', '') }
+          portuguese }
 ];
 const versions = pages.map(page => [...page.text.matchAll(/^== <span id="(\d+\.\d+\.\d+)"/gm)].map(match => match[1]));
 if (!versions[0].length || JSON.stringify(versions[0]) !== JSON.stringify(versions[1])) {
