@@ -382,6 +382,7 @@
                 param => ARCHIVE_KEYS.includes(param.key)
             );
 
+            const wayb = params.filter(param => param.key === 'wayb');
             const dates = params.filter(
                 param => DATE_KEYS.includes(param.key)
             );
@@ -395,7 +396,7 @@
 
             // O parâmetro wayb já fornece o arquivo e a data à predefinição.
             // Preserva qualquer valor preenchido, inclusive valores dinâmicos.
-            if (params.some(param => param.key === 'wayb' && param.value)) {
+            if (wayb.some(param => param.value)) {
                 skipped.push({
                     title,
                     reason: label('Parâmetro wayb preenchido: referência preservada.', "Existing wayb parameter: citation preserved.")
@@ -405,6 +406,7 @@
             }
 
             if (
+                wayb.length > 1 ||
                 urls.length > 1 ||
                 archives.length > 1 ||
                 dates.length > 1
@@ -425,6 +427,7 @@
                 frame,
                 name,
                 archive,
+                wayb: wayb[0],
                 date,
                 title,
                 source,
@@ -505,20 +508,27 @@
 
         const english = /^(?:cite |citation$)/.test(job.name);
 
-        if (!job.existing) {
-            fill(
-                job.archive,
-                english ? 'archive-url' : 'arquivourl',
-                snapshot.url
-            );
-        }
+        const useWayb = !job.existing && job.name !== 'citação' &&
+            typeof mw !== 'undefined' && mw.config.get('wgDBname') === 'ptwiki';
 
-        if (!job.date?.value) {
-            fill(
-                job.date,
-                english ? 'archive-date' : 'arquivodata',
-                snapshot.date
-            );
+        if (useWayb) {
+            fill(job.wayb, 'wayb', snapshot.timestamp);
+        } else {
+            if (!job.existing) {
+                fill(
+                    job.archive,
+                    english ? 'archive-url' : 'arquivourl',
+                    snapshot.url
+                );
+            }
+
+            if (!job.date?.value) {
+                fill(
+                    job.date,
+                    english ? 'archive-date' : 'arquivodata',
+                    snapshot.date
+                );
+            }
         }
 
         if (additions.length) {
