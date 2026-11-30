@@ -17,3 +17,9 @@ Updates on Wikipedia and GitHub are currently synchronized manually.
 ## Development
 
 This script was developed with assistance from Codex.
+
+## License
+
+Archive References is licensed under [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](LICENSE).
+
+When sharing the script or an adaptation, credit Lenny Maidana (Heylenny) and the contributors listed in the [original revision history](https://pt.wikipedia.org/w/index.php?curid=8027493&action=history), link to the source and license, and indicate any changes. Share adaptations under CC BY-SA 4.0 or a license Creative Commons designates as compatible.
