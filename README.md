@@ -16,7 +16,7 @@ Updates on Wikipedia and GitHub are currently synchronized manually.
 
 ## Development
 
-This script was developed with assistance from Codex.
+Created by [Lenny Maidana](https://meta.wikimedia.org/wiki/User:Heylenny) with assistance from Codex.
 
 ## License
 
