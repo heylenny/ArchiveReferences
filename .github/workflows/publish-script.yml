@@ -1,8 +1,5 @@
 name: Publish approved script to Meta
 on:
-  push:
-    branches: [main]
-    paths: [.github/workflows/publish-script.yml]
   workflow_dispatch:
     inputs:
       commit:
@@ -26,7 +23,7 @@ jobs:
           persist-credentials: false
       - name: Verify approved revision and extract the script
         env:
-          APPROVED_COMMIT: ${{ inputs.commit || '7cc55c523423ceb9f9afb201a58a07b4876af99d' }}
+          APPROVED_COMMIT: ${{ inputs.commit }}
         run: |
           [[ "$APPROVED_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           git merge-base --is-ancestor "$APPROVED_COMMIT" "$GITHUB_SHA"
@@ -34,6 +31,6 @@ jobs:
           node --check "$RUNNER_TEMP/ArchiveReferences.js"
       - name: Publish script
         env:
-          APPROVED_COMMIT: ${{ inputs.commit || '7cc55c523423ceb9f9afb201a58a07b4876af99d' }}
+          APPROVED_COMMIT: ${{ inputs.commit }}
           WIKIMEDIA_SCRIPT_TOKEN: ${{ secrets.WIKIMEDIA_SCRIPT_TOKEN }}
         run: node scripts/publish-meta-script.mjs "$RUNNER_TEMP/ArchiveReferences.js"
