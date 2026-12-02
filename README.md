@@ -1,4 +1,4 @@
-# Archive References
+# ArchiveReferences
 
 A Wikipedia user script that helps editors add Wayback Machine archive links and dates to citations. The interface supports Portuguese and English.
 
