@@ -38,7 +38,7 @@ Dates indicate the first public revision of each version, in UTC. The history of
 - **English and Portuguese interface.** Show buttons, progress, and results in the editor’s interface language, with English as the fallback.
 - **English Wikipedia editor.** Open the classic source editor from the archive shortcut so the progress panel and snapshot links stay visible for that edit.
 - **Edit summaries.** Include the script version and support the 2017 wikitext editor’s publish dialog. Use `#ArchiveReferences` and a Meta-Wiki script link on English Wikipedia, and `#ArquivarReferências` and the local documentation link on Portuguese Wikipedia.
-- On Portuguese Wikipedia, new captures use `wayb` instead of `arquivourl` and `arquivodata`.
+- **`{{Citação em bloco}}` parameters.** On Portuguese Wikipedia, new captures use `wayb` instead of `arquivourl` and `arquivodata`. Other wikis keep the previous behavior.
 - **Distribution.** Publish the shared script on Meta-Wiki and maintain its development history on GitHub. [Meta-Wiki documentation](https://meta.wikimedia.org/wiki/User:Heylenny/ArchiveReferences)
 
 ## 0.0.6 — 3 December 2026
