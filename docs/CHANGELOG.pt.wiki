@@ -33,7 +33,7 @@ As datas indicam a primeira revisão pública de cada versão, em UTC. O histór
 * '''Interface em português e inglês''': os botões, as mensagens de andamento e os resultados passam a acompanhar o idioma da interface do usuário, com inglês como alternativa para os demais idiomas.
 * '''Painel na Wikipédia em inglês''': o atalho «Archive references» abre o editor de código-fonte clássico, onde o usuário pode acompanhar a busca, expandir os resultados e conferir as capturas antes de publicar. A escolha vale apenas para a edição aberta pelo atalho.
 * '''Resumo de edição''': acrescenta a versão do script entre parênteses, após a hashtag. Na Wikipédia em português, usa <code>#ArquivarReferências</code> e liga à documentação local. Na Wikipédia em inglês, usa <code>#ArchiveReferences</code> e liga ao script no Meta-Wiki. O preenchimento do resumo também foi adaptado à janela de publicação do editor de código-fonte de 2017.
-* Na ptwiki, novas capturas usam <code>wayb</code> em vez de <code>arquivourl</code> e <code>arquivodata</code>.
+* '''Parâmetros da <code><nowiki>{{Citação em bloco}}</nowiki></code>''': na Wikipédia em português, novas capturas usam <code>wayb</code> em vez de <code>arquivourl</code> e <code>arquivodata</code>; nas demais wikis, seguem o anterior.
 * '''Distribuição pelo Meta-Wiki''': a versão em português e inglês fica disponível em [[m:User:Heylenny/ArchiveReferences.js]]. O [https://github.com/heylenny/ArquivarReferencias repositório no GitHub] reúne o código e o histórico de desenvolvimento.
 
 == <span id="0.0.6"></span>0.0.6 – 03/12/2026 ==
