@@ -36,5 +36,10 @@ As datas indicam a primeira revisão pública de cada versão, em UTC. O histór
 * Na ptwiki, novas capturas usam <code>wayb</code> em vez de <code>arquivourl</code> e <code>arquivodata</code>.
 * '''Distribuição pelo Meta-Wiki''': a versão em português e inglês fica disponível em [[m:User:Heylenny/ArchiveReferences.js]]. O [https://github.com/heylenny/ArquivarReferencias repositório no GitHub] reúne o código e o histórico de desenvolvimento.
 
+== <span id="0.0.6"></span>0.0.6 – 03/12/2026 ==
+* '''Campos locais de citação.''' O script consulta o TemplateData da wiki para identificar a URL da fonte e os campos de arquivo. Reconhece nomes alternativos de parâmetros e redirecionamentos de predefinições. Na Wikipédia em espanhol, preenche <code>urlarchivo</code> e <code>fechaarchivo</code> em <code><nowiki>{{Cita web}}</nowiki></code>.
+* '''Links dentro das referências.''' Quando encontra uma captura existente para uma fonte em <code><nowiki><ref></nowiki></code>, o script pode acrescentar um link com a data ao lado de uma URL simples ou de uma predefinição cujos campos de arquivo desconhece. Se a predefinição tiver várias URLs e a fonte citada for ambígua, o script pula essa citação.
+* '''Resumos de edição.''' Nas demais wikis, o resumo aponta para o script compartilhado no Meta-Wiki. Na Wikipédia em português, mantém o link local e a hashtag em português.
+
 [[Categoria:!Subpáginas de Heylenny]]
 <!-- Original revision: https://pt.wikipedia.org/w/index.php?oldid=73583946 -->

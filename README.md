@@ -2,7 +2,7 @@
 
 A Wikipedia user script that helps editors add Wayback Machine archive links and dates to citations. The interface supports Portuguese and English.
 
-**Current GitHub version: [v0.0.5](ArchiveReferences.js).**
+**Current GitHub version: [v0.0.6](ArchiveReferences.js).**
 
 ## Installation and usage
 

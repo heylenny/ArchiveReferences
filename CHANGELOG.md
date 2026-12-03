@@ -40,3 +40,9 @@ Dates indicate the first public revision of each version, in UTC. The history of
 - **Edit summaries.** Include the script version and support the 2017 wikitext editor’s publish dialog. Use `#ArchiveReferences` and a Meta-Wiki script link on English Wikipedia, and `#ArquivarReferências` and the local documentation link on Portuguese Wikipedia.
 - On Portuguese Wikipedia, new captures use `wayb` instead of `arquivourl` and `arquivodata`.
 - **Distribution.** Publish the shared script on Meta-Wiki and maintain its development history on GitHub. [Meta-Wiki documentation](https://meta.wikimedia.org/wiki/User:Heylenny/ArchiveReferences)
+
+## 0.0.6 — 3 December 2026
+
+- **Local citation fields.** Read the wiki’s TemplateData to identify the source URL and archive fields, including parameter aliases and template redirects. On Spanish Wikipedia, `{{Cita web}}` uses `urlarchivo` and `fechaarchivo`.
+- **Links inside references.** When a source in `<ref>` has an existing Wayback capture, the script can add a dated link beside a plain URL or a template whose archive fields it cannot identify. It skips templates with several possible source URLs when it cannot identify the cited one.
+- **Edit summaries.** Link to the shared script on Meta-Wiki from wikis other than Portuguese Wikipedia. Portuguese Wikipedia keeps its local script link and hashtag.

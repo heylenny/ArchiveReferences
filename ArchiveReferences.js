@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '0.0.5';
+    const VERSION = '0.0.6';
     const AUTOSTART_PARAM = 'arquivarReferencias';
 
     function label(portuguese, english) {
@@ -31,7 +31,29 @@
 
     const CITATIONS = /^(?:citar (?:web|jornal|periódico|revista|livro|vídeo|episódio|relatório|mapa|tese|comunicado de imprensa)|cite (?:web|news|journal|book|magazine|report|conference|press release|video|episode|encyclopedia|thesis)|citation|citação)$/i;
 
-    const PROTECTED = /<!--[\s\S]*?(?:-->|$)|<(nowiki|pre|source|syntaxhighlight|math|code|templatedata|score|gallery)\b[^>]*\/>|<(nowiki|pre|source|syntaxhighlight|math|code|templatedata|score|gallery)\b[^>]*>[\s\S]*?(?:<\/\2\s*>|$)|<[^>]*>/gi;
+    function localSchema(name, wiki) {
+        const titles = ['título', 'titulo', 'title'];
+        if (wiki === 'eswiki' && name === 'cita web') {
+            return {
+                url: URL_KEYS, title: titles,
+                archive: ['urlarchivo', 'archiveurl', 'archive-url'],
+                date: ['fechaarchivo', 'archive-date', 'archivedate']
+            };
+        }
+        if (!CITATIONS.test(name)) return null;
+        const english = /^(?:cite |citation$)/.test(name);
+        if (wiki && wiki !== 'ptwiki' && !(wiki === 'enwiki' && english)) return null;
+
+        return {
+            url: URL_KEYS, title: titles,
+            archive: [english ? 'archive-url' : 'arquivourl'].concat(ARCHIVE_KEYS),
+            date: [english ? 'archive-date' : 'arquivodata'].concat(DATE_KEYS),
+            wayb: wiki === 'ptwiki' && name !== 'citação',
+            legacy: true
+        };
+    }
+
+    const PROTECTED = /<!--[\s\S]*?(?:-->|$)|<(nowiki|pre|source|syntaxhighlight|math|code|templatedata|score|gallery)\b(?:[^>"']|"[^"]*"|'[^']*')*?\/>|<(nowiki|pre|source|syntaxhighlight|math|code|templatedata|score|gallery)\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?(?:<\/\2\s*>|$)|<\/?[a-z][\w:-]*(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
 
     const clean = value => value
         .replace(/<!--[\s\S]*?-->/g, '')
@@ -132,26 +154,136 @@
 
     function parameters(text, frame) {
         const out = [];
+        let position = 0;
 
         frame.pipes.forEach((pipe, index) => {
-            const end = frame.pipes[index + 1] ?? frame.close;
+            const end = index + 1 < frame.pipes.length ? frame.pipes[index + 1] : frame.close;
             const segment = text.slice(pipe + 1, end);
             const equal = segment.indexOf('=');
-
-            if (equal < 0) {
-                return;
-            }
-
+            const rawKey = equal < 0 ? String(++position) : clean(segment.slice(0, equal));
+            const raw = segment.slice(equal + 1);
             out.push({
-                key: nameOf(segment.slice(0, equal)),
+                key: nameOf(rawKey),
+                rawKey,
                 start: pipe + equal + 2,
                 end,
-                raw: segment.slice(equal + 1),
-                value: clean(segment.slice(equal + 1))
+                raw,
+                value: clean(raw)
             });
         });
 
         return out;
+    }
+
+    function schemaFromTemplateData(data) {
+        if (!data || !data.params || data.notemplatedata || data.missing) {
+            return null;
+        }
+
+        const groups = Object.entries(data.params).map(([key, definition]) => {
+            const aliases = definition && Array.isArray(definition.aliases) ? definition.aliases : [];
+            return [key, ...aliases];
+        }).filter(names => names.every(name =>
+            typeof name === 'string' && name.trim() === name && name && !/[|={}\[\]<>\r\n]/.test(name)
+        ));
+        const citoid = (data.maps && data.maps.citoid) || {};
+
+        // Os nomes dos parâmetros distinguem maiúsculas e minúsculas.
+        // Use o nome local exato mesmo quando o alias é que identifica o campo.
+        function field(hints, mapped) {
+            const matches = groups.filter(names =>
+                names.includes(mapped) || names.some(name => hints.includes(name.toLowerCase()))
+            );
+            return matches.length === 1 ? matches[0] : [];
+        }
+
+        const url = field(URL_KEYS, citoid.url);
+        const archive = field(ARCHIVE_KEYS);
+        const date = field(DATE_KEYS.concat('fechaarchivo'));
+        const title = field(['title', 'título', 'titulo'], citoid.title);
+        if (!url.length || archive.some(key => url.includes(key)) ||
+            date.some(key => url.includes(key) || archive.includes(key))) {
+            return null;
+        }
+        const citation = typeof citoid.url === 'string' && url.includes(citoid.url);
+        return { url, archive, date, title, citation };
+    }
+
+    async function loadTemplateSchemas(names, api, signal) {
+        const result = new Map();
+        const namespaces = typeof mw !== 'undefined' && mw.config.get('wgFormattedNamespaces');
+        const aliases = typeof mw !== 'undefined' && mw.config.get('wgNamespaceIds');
+        const prefix = (namespaces && namespaces[10]) || 'Template';
+        const requested = new Map();
+        for (const raw of new Set(names)) {
+            let name = clean(raw).replace(/_/g, ' ');
+            const colon = name.indexOf(':');
+            if (colon !== -1) {
+                const ns = name.slice(0, colon).trim().toLowerCase();
+                if (ns !== 'template' && ns !== prefix.toLowerCase() &&
+                    (!aliases || aliases[ns.replace(/ /g, '_')] !== 10)) {
+                    continue;
+                }
+                name = name.slice(colon + 1).trim();
+            }
+            if (!name || name.length > 255 || /[|#{}\[\]<>\r\n]/.test(name)) {
+                continue;
+            }
+            const title = prefix + ':' + name;
+            if (!requested.has(title)) requested.set(title, []);
+            requested.get(title).push(raw);
+        }
+
+        const titles = Array.from(requested.keys());
+        let index = 0;
+        while (index < titles.length && !(signal && signal.aborted)) {
+            const batch = [];
+            let length = 0;
+            while (index < titles.length && batch.length < 20) {
+                const encodedLength = new URLSearchParams({ t: titles[index] }).toString().length;
+                if (batch.length && length + encodedLength > 3500) break;
+                length += encodedLength;
+                batch.push(titles[index++]);
+            }
+
+            let request;
+            const abort = () => {
+                if (request && typeof request.abort === 'function') request.abort();
+            };
+            try {
+                request = api.get({
+                    action: 'templatedata', formatversion: 2, redirects: 1,
+                    titles: batch.join('|'), lang: 'en'
+                }, { timeout: 8000 });
+                if (signal) signal.addEventListener('abort', abort);
+                const data = await request;
+                const links = new Map();
+                for (const link of (data.normalized || []).concat(data.redirects || [])) {
+                    links.set(link.from, link.to);
+                }
+                const schemas = new Map();
+                for (const page of Object.values(data.pages || {})) {
+                    if (page.ns === 10) schemas.set(page.title, schemaFromTemplateData(page));
+                }
+                for (const title of batch) {
+                    let resolved = title;
+                    const visited = new Set();
+                    while (links.has(resolved) && !visited.has(resolved)) {
+                        visited.add(resolved);
+                        resolved = links.get(resolved);
+                    }
+                    const schema = schemas.get(resolved);
+                    if (schema) {
+                        for (const raw of requested.get(title)) result.set(raw, schema);
+                    }
+                }
+            } catch (_) {
+                // A referência ainda pode receber um link comum sem TemplateData.
+            } finally {
+                if (signal) signal.removeEventListener('abort', abort);
+            }
+        }
+        return result;
     }
 
     function dateFromTimestamp(timestamp) {
@@ -183,6 +315,7 @@
     }
 
     function wayback(value) {
+        if (typeof value !== 'string' || /[\s{}<>\[\]|]/.test(value)) return null;
         const match = /^(https?):\/\/web\.archive\.org\/web\/(\d{14})(?:[a-z]+_)?\/(https?:\/\/.+)$/i.exec(value);
 
         if (!match) {
@@ -199,6 +332,7 @@
 
     function sourceURL(value) {
         const decoded = clean(value)
+            .replace(/^\/\//, 'https://')
             .replace(/&amp;|&#0*38;|&#x0*26;/gi, '&');
 
         if (
@@ -251,28 +385,215 @@
         }
     }
 
-    function inactiveNotices(text, frames) {
-        const notices = new Map();
-        const references = [];
+    function referenceRanges(text) {
+        const ranges = [];
         const tags = new RegExp(PROTECTED.source, 'gi');
-        let opening = null;
+        let start = null;
         let match;
 
-        // A mesma máscara do leitor de predefinições protege comentários,
-        // nowiki e outros blocos que podem conter exemplos de <ref>.
         while ((match = tags.exec(text))) {
-            if (/^<ref\b/i.test(match[0]) && !/\/\s*>$/.test(match[0])) {
-                opening = { start: tags.lastIndex };
-            } else if (/^<\/ref\s*>$/i.test(match[0]) && opening) {
-                references.push({ ...opening, end: match.index });
-                opening = null;
+            if (/^<ref(?=[\s/>])/i.test(match[0]) && !/\/\s*>$/.test(match[0])) {
+                start = tags.lastIndex;
+            } else if (start !== null && /^<\/ref\s*>$/i.test(match[0])) {
+                ranges.push({ start, end: match.index });
+                start = null;
+            }
+        }
+        return ranges;
+    }
+
+    // Spaces keep offsets in the editor intact when ignoring non-source markup.
+    function visibleReference(text, reference, excluded, linkRanges) {
+        let cursor = reference.start;
+        let visible = '';
+        for (const frame of excluded) {
+            if (frame.start < cursor || frame.end > reference.end) continue;
+            visible += text.slice(cursor, frame.start) + ' '.repeat(frame.end - frame.start);
+            cursor = frame.end;
+        }
+        visible = (visible + text.slice(cursor, reference.end)).replace(PROTECTED, match => ' '.repeat(match.length));
+        if (linkRanges) {
+            const links = /\[\[[\s\S]*?(?:\]\]|$)|\[(?:https?:)?\/\/[^\[\]\r\n]*/gi;
+            let link;
+            while ((link = links.exec(visible))) {
+                linkRanges.push({start: reference.start + link.index, end: reference.start + links.lastIndex});
+            }
+        }
+        return visible.replace(/\[\[[\s\S]*?(?:\]\]|$)/g, match => ' '.repeat(match.length));
+    }
+
+    function standaloneArchives(text, reference, excluded) {
+        const markup = visibleReference(text, reference, excluded);
+        const originals = [];
+        let opaque = /\{\{\s*(?:wayback|webarchive|webcitation|webcite)\s*[|}]/i.test(markup);
+        const links = /(?:https?:)?\/\/[^\s|<>\[\]{}]+/gi;
+        let match;
+        while ((match = links.exec(markup))) {
+            const value = match[0].replace(/^\/\//, 'https://').replace(/&amp;|&#0*38;|&#x0*26;/gi, '&');
+            let link;
+            try {
+                link = new URL(value);
+            } catch (_) {
+                continue;
+            }
+            if (/^(?:web\.)?archive\.org$/i.test(link.hostname) && /^\/web\//i.test(link.pathname)) {
+                const capture = /^https?:\/\/(?:web\.)?archive\.org\/web\/\d+(?:[a-z]+_)?\/(https?:\/\/.+)$/i.exec(value);
+                if (capture) originals.push(capture[1]);
+                else opaque = true;
+            } else if (/(?:^|\.)(?:archive\.(?:today|is|ph|fo|li|md|vn)|webcitation\.org|perma\.cc|arquivo\.pt|ghostarchive\.org|web\.archive-it\.org)$/i.test(link.hostname)) {
+                opaque = true;
+            }
+        }
+        return url => opaque || originals.some(original =>
+            sameResource(original, url) || sameResource(original, encodeCaptureURL(url)) ||
+            sameResource(trimBareURL(original), url)
+        );
+    }
+
+    function templateFallbackSource(text, frame, schema) {
+        const name = text.slice(frame.start + 2, frame.pipes[0] || frame.close).trim();
+        if (!name || /[{}#]/.test(name) || /^(?:safe)?subst\s*:/i.test(name)) return null;
+        const sources = new Map();
+        const main = [];
+        const archiveFields = ['wayb', 'fechaarchivo'].concat(ARCHIVE_KEYS, DATE_KEYS);
+        const localArchiveFields = schema ? schema.archive.concat(schema.date, Array.isArray(schema.wayb) ? schema.wayb : []) : [];
+        let position = 0;
+        for (let i = 0; i < frame.pipes.length; i++) {
+            const value = clean(text.slice(frame.pipes[i] + 1, frame.pipes[i + 1] || frame.close));
+            // A positional URL may contain "=" in its query string.
+            const named = /^([^=|{}\[\]<>]+?)\s*=([\s\S]*)$/.exec(value);
+            const isNamed = named && !/^(?:https?:)?\/\//i.test(value);
+            const rawKey = isNamed ? named[1].trim() : String(++position);
+            const key = nameOf(rawKey);
+            const field = isNamed ? named[2].trim() : value;
+            const bracket = /^\[((?:https?:)?\/\/[^\s\[\]]+)(?:\s+[^\[\]]*)?\]$/i.exec(field);
+            const source = sourceURL(bracket ? bracket[1] : field);
+            if (field && (archiveFields.includes(key) || localArchiveFields.includes(rawKey))) return null;
+            if (schema ? schema.url.includes(rawKey) : key === 'url') main.push(source);
+            if (source && !/^(?:author|editor|publisher|translator|chapter-author|image|logo|website|site|auteur|autor|editorial)(?:[ _-]?(?:link|url))?\d*$/i.test(key)) {
+                sources.set(source.url + source.fragment, source);
+            }
+        }
+        if (main.length) return main.length === 1 ? main[0] : undefined;
+        if (schema) return null;
+        if (!sources.size) return null;
+        const literalUrls = visibleReference(text, frame, []).match(/(?:https?:)?\/\/[^\s|<>\[\]{}]+/gi);
+        if (sources.size > 1 || (literalUrls && new Set(literalUrls).size > 1)) return undefined;
+        return sources.values().next().value;
+    }
+
+    function trimBareURL(value) {
+        let trimmed = value.replace(/[.,;:!?'’»”。，、；：！？]+$/g, '');
+        const opens = (trimmed.match(/\(/g) || []).length;
+        let closes = (trimmed.match(/\)/g) || []).length;
+        while (closes > opens && trimmed.endsWith(')')) {
+            trimmed = trimmed.slice(0, -1);
+            closes--;
+        }
+        return trimmed;
+    }
+
+    function fallbackReference(text, reference, frames, ownedFrames, schemas) {
+        const jobs = [];
+        const skipped = [];
+        const seen = new Set();
+        const archived = standaloneArchives(text, reference, []);
+        function add(source, appendAt, title) {
+            if (!source || seen.has(source.url + source.fragment)) return;
+            seen.add(source.url + source.fragment);
+            if (archived(source.url)) {
+                skipped.push({ title, reason: label('Arquivo existente preservado.', 'Existing archive preserved.') });
+            } else {
+                jobs.push({ source, title, appendAt, inactive: [] });
             }
         }
 
-        const templateName = frame => nameOf(text.slice(
-            frame.start + 2,
-            frame.pipes[0] ?? frame.close
-        ));
+        const linkRanges = [];
+        const visible = visibleReference(text, reference, frames, linkRanges);
+        // Unbalanced templates or template arguments can hide a link boundary.
+        if (/\{\{|\}\}/.test(visible)) return { jobs, skipped };
+        let end = reference.start;
+        for (const frame of frames) {
+            if (frame.start < end) continue;
+            end = frame.end;
+            if (linkRanges.some(link => frame.start >= link.start && frame.start < link.end)) continue;
+            if (ownedFrames.some(owned => owned.start >= frame.start && owned.start < end)) continue;
+            const source = templateFallbackSource(text, frame, schemas && schemas.get(frame.rawName));
+            if (source) {
+                add(source, end, source.url + source.fragment);
+            } else if (source === undefined) {
+                skipped.push({
+                    title: clean(text.slice(frame.start + 2, frame.pipes[0] || frame.close)),
+                    reason: label('Várias URLs sem fonte principal identificável.', 'Several URLs without an identifiable primary source.')
+                });
+            }
+        }
+
+        const links = /(?:https?:)?\/\/[^\s|<>\[\]{}]+/gi;
+        let match;
+        while ((match = links.exec(visible))) {
+            let value = match[0];
+            let position = reference.start + links.lastIndex;
+            let title;
+            const bracketed = visible[match.index - 1] === '[';
+            if (value.startsWith('//') && match.index && /[\w/:]/.test(visible[match.index - 1])) continue;
+            if (text[position] === '{' || text[position] === '[' || /^<(?!\/|br\b)/i.test(text.slice(position, position + 5))) continue;
+            if (bracketed) {
+                const labelEnd = /^(?:\s+([^\[\]\r\n]*))?\]/.exec(visible.slice(links.lastIndex));
+                if (!labelEnd) continue;
+                links.lastIndex += labelEnd[0].length;
+                position = reference.start + links.lastIndex;
+                title = labelEnd[1] && labelEnd[1].trim();
+            } else {
+                value = trimBareURL(value);
+                position = reference.start + match.index + value.length;
+            }
+            add(sourceURL(value), position, title || value);
+        }
+        return { jobs, skipped };
+    }
+
+    function encodeCaptureURL(url) {
+        return url.replace(/[\s\[\]{}|<>"']/gu, character =>
+            character === "'" ? '%27' : encodeURIComponent(character)
+        );
+    }
+
+    function fallbackPatch(job, snapshot) {
+        const href = encodeCaptureURL(snapshot.url).replace(/&/g, '&amp;');
+        return {
+            start: job.appendAt,
+            end: job.appendAt,
+            value: ' [' + href + ' Wayback Machine (' + snapshot.date + ')]'
+        };
+    }
+
+    function scanCitations(text, wiki) {
+        const frames = templates(text);
+        const references = referenceRanges(text).map(range => ({
+            start: range.start, end: range.end, frames: []
+        }));
+        const names = new Set();
+        let index = 0;
+        for (const frame of frames) {
+            while (index < references.length && references[index].end <= frame.start) index++;
+            const ref = references[index];
+            const inRef = ref && frame.start >= ref.start && frame.end <= ref.end;
+            if (inRef) ref.frames.push(frame);
+            frame.inRef = Boolean(inRef);
+            frame.rawName = clean(text.slice(frame.start + 2, frame.pipes[0] || frame.close));
+            frame.native = localSchema(nameOf(frame.rawName), wiki);
+            if (!frame.native && frame.pipes.length && text.slice(frame.pipes[0], frame.close).includes('//') &&
+                (inRef || parameters(text, frame).some(param => sourceURL(param.value)))) {
+                names.add(frame.rawName);
+            }
+        }
+        return { frames, references, names };
+    }
+
+    function inactiveNotices(text, frames, references, recognized) {
+        const notices = new Map();
+        const templateName = frame => nameOf(frame.rawName);
 
         const topLevel = scope => {
             let end = -1;
@@ -303,13 +624,14 @@
         };
 
         for (const reference of references) {
-            const scope = topLevel(frames.filter(frame =>
-                frame.start >= reference.start && frame.end <= reference.end
-            ));
-            const citations = scope.filter(frame => CITATIONS.test(templateName(frame)));
+            const scope = topLevel(reference.frames);
+            const citations = scope.filter(frame => recognized.has(frame.start));
 
             // Com várias citações no mesmo <ref>, o alcance do aviso é ambíguo.
-            if (citations.length !== 1) {
+            if (citations.length !== 1 || scope.some(frame =>
+                frame !== citations[0] && templateName(frame) !== 'ligação inativa'
+            ) || /https?:\/\//i.test(text.slice(reference.start, citations[0].start) +
+                text.slice(citations[0].end, reference.end))) {
                 continue;
             }
 
@@ -322,9 +644,7 @@
         let previous = null;
 
         for (const frame of topLevel(frames)) {
-            if (references.some(reference =>
-                frame.start >= reference.start && frame.end <= reference.end
-            )) {
+            if (frame.inRef) {
                 previous = null;
                 continue;
             }
@@ -338,7 +658,7 @@
                 add(previous.citation, frame);
                 previous.end = frame.end;
             } else {
-                previous = CITATIONS.test(name)
+                previous = recognized.has(frame.start)
                     ? { citation: frame, end: frame.end }
                     : null;
             }
@@ -347,52 +667,51 @@
         return notices;
     }
 
-    function plan(text) {
+    function plan(
+        text, schemas = new Map(),
+        wiki = typeof mw !== 'undefined' && mw.config.get('wgDBname'),
+        scan = scanCitations(text, wiki)
+    ) {
         const jobs = [];
         const skipped = [];
-        const frames = templates(text);
-        const notices = inactiveNotices(text, frames);
+        const { frames, references } = scan;
+        const recognized = new Map();
+        for (const frame of frames) {
+            const schema = frame.native || schemas.get(frame.rawName);
+            if (schema && schema.archive.length && schema.date.length &&
+                (frame.inRef || frame.native || schema.citation)) {
+                recognized.set(frame.start, schema);
+            }
+        }
+        const notices = inactiveNotices(text, frames, references, recognized);
+        const archiveChecks = new Map();
+        const nativeSources = new Map();
+        for (const reference of references) {
+            reference.owned = reference.frames.filter(frame => recognized.has(frame.start));
+            const hasArchive = standaloneArchives(text, reference, reference.owned);
+            for (const frame of reference.owned) archiveChecks.set(frame.start, hasArchive);
+        }
 
         let enclosingEnd = -1;
 
         for (const frame of frames) {
-            const name = nameOf(
-                text.slice(
-                    frame.start + 2,
-                    frame.pipes[0] ?? frame.close
-                )
-            );
-
-            if (
-                !CITATIONS.test(name) ||
-                frame.start < enclosingEnd
-            ) {
+            const schema = recognized.get(frame.start);
+            if (!schema || frame.start < enclosingEnd) {
                 continue;
             }
 
             enclosingEnd = frame.end;
 
             const params = parameters(text, frame);
-
-            const urls = params.filter(
-                param => URL_KEYS.includes(param.key)
-            );
-
-            const archives = params.filter(
-                param => ARCHIVE_KEYS.includes(param.key)
-            );
-
+            const field = param => schema.legacy ? param.key : param.rawKey;
+            const urls = params.filter(param => schema.url.includes(field(param)));
+            const archives = params.filter(param => schema.archive.includes(field(param)));
             const wayb = params.filter(param => param.key === 'wayb');
-            const dates = params.filter(
-                param => DATE_KEYS.includes(param.key)
-            );
-
-            const title =
-                params.find(
-                    param => ['título', 'titulo', 'title'].includes(param.key)
-                )?.value ||
-                urls[0]?.value ||
-                name;
+            const dates = params.filter(param => schema.date.includes(field(param)));
+            const titleField = params.find(param => schema.title.includes(field(param)));
+            const title = (titleField && titleField.value) || (urls[0] && urls[0].value) || frame.rawName;
+            const source = urls.length === 1 && sourceURL(urls[0].value);
+            if (source) nativeSources.set(frame.start, source.url + source.fragment);
 
             // O parâmetro wayb já fornece o arquivo e a data à predefinição.
             // Preserva qualquer valor preenchido, inclusive valores dinâmicos.
@@ -421,11 +740,15 @@
 
             const archive = archives[0];
             const date = dates[0];
-            const source = urls[0] && sourceURL(urls[0].value);
+            const hasArchive = archiveChecks.get(frame.start);
+            if (source && hasArchive && hasArchive(source.url)) {
+                skipped.push({ title, reason: label('Arquivo existente preservado.', 'Existing archive preserved.') });
+                continue;
+            }
 
             const job = {
                 frame,
-                name,
+                schema,
                 archive,
                 wayb: wayb[0],
                 date,
@@ -434,8 +757,8 @@
                 inactive: notices.get(frame.start) || []
             };
 
-            if (archive?.value) {
-                if (!date?.value || job.inactive.length) {
+            if (archive && archive.value) {
+                if (!(date && date.value) || job.inactive.length) {
                     let existing;
 
                     try {
@@ -464,7 +787,7 @@
                     title,
                     reason: label('Arquivo existente preservado.', "Existing archive preserved.")
                 });
-            } else if (date?.value) {
+            } else if (date && date.value) {
                 skipped.push({
                     title,
                     reason: label('Data de arquivo sem URL: conferir manualmente.', "Archive date without a URL: check manually.")
@@ -479,16 +802,23 @@
             }
         }
 
-        return {
-            jobs,
-            skipped
-        };
+        for (const reference of references) {
+            const fallback = fallbackReference(text, reference, reference.frames, reference.owned, schemas);
+            const covered = new Set(reference.owned.map(frame => nativeSources.get(frame.start)));
+            for (const job of fallback.jobs) {
+                if (!covered.has(job.source.url + job.source.fragment)) jobs.push(job);
+            }
+            skipped.push(...fallback.skipped);
+        }
+        jobs.sort((a, b) => (a.frame ? a.frame.start : a.appendAt) - (b.frame ? b.frame.start : b.appendAt));
+        return { jobs, skipped };
     }
 
     function patchesFor(text, job, snapshot) {
         if (!snapshot) {
             return [];
         }
+        if (job.appendAt !== undefined) return [fallbackPatch(job, snapshot)];
 
         const patches = [];
         const additions = [];
@@ -506,26 +836,21 @@
             }
         }
 
-        const english = /^(?:cite |citation$)/.test(job.name);
-
-        const useWayb = !job.existing && job.name !== 'citação' &&
-            typeof mw !== 'undefined' && mw.config.get('wgDBname') === 'ptwiki';
-
-        if (useWayb) {
+        if (!job.existing && job.schema.wayb) {
             fill(job.wayb, 'wayb', snapshot.timestamp);
         } else {
             if (!job.existing) {
                 fill(
                     job.archive,
-                    english ? 'archive-url' : 'arquivourl',
+                    job.schema.archive[0],
                     snapshot.url
                 );
             }
 
-            if (!job.date?.value) {
+            if (!(job.date && job.date.value)) {
                 fill(
                     job.date,
-                    english ? 'archive-date' : 'arquivodata',
+                    job.schema.date[0],
                     snapshot.date
                 );
             }
@@ -584,7 +909,7 @@
     }
 
     function editSummary(current, previous, count) {
-        const description = typeof mw !== 'undefined' && mw.config.get('wgDBname') === 'enwiki'
+        const description = typeof mw !== 'undefined' && mw.config.get('wgDBname') !== 'ptwiki'
             ? 'Archiving ' + count + (count === 1 ? ' reference' : ' references') + ' with the [[m:User:Heylenny/ArchiveReferences.js|script]] #ArchiveReferences'
             :
             'Arquivando ' +
@@ -612,11 +937,11 @@
         const controller = new AbortController();
         const abort = () => controller.abort();
 
-        if (signal?.aborted) {
+        if (signal && signal.aborted) {
             abort();
         }
 
-        signal?.addEventListener('abort', abort, {
+        if (signal) signal.addEventListener('abort', abort, {
             once: true
         });
 
@@ -678,7 +1003,7 @@
 
             return snapshot;
         } catch (error) {
-            if (signal?.aborted) {
+            if (signal && signal.aborted) {
                 throw new DOMException(label('Cancelado.', "Cancelled."), 'AbortError');
             }
 
@@ -691,7 +1016,7 @@
             throw error;
         } finally {
             clearTimeout(timer);
-            signal?.removeEventListener('abort', abort);
+            if (signal) signal.removeEventListener('abort', abort);
         }
     }
 
@@ -707,6 +1032,8 @@
             wayback,
             sourceURL,
             sameResource,
+            schemaFromTemplateData,
+            loadTemplateSchemas,
             plan,
             patchesFor,
             applyPatches,
@@ -955,7 +1282,7 @@
             }
 
             cancel.addEventListener('click', () => {
-                controller?.abort();
+                if (controller) controller.abort();
             });
 
             undo.addEventListener('click', () => {
@@ -1032,7 +1359,19 @@
                 let stopped = false;
 
                 try {
-                    const { jobs, skipped } = plan(before);
+                    const wiki = mw.config.get('wgDBname');
+                    const scan = scanCitations(before, wiki);
+                    let schemas = new Map();
+                    if (scan.names.size) {
+                        status.textContent = label('Consultando os parâmetros locais…', 'Checking local citation parameters…');
+                        try {
+                            await mw.loader.using('mediawiki.api');
+                            schemas = await loadTemplateSchemas(scan.names, new mw.Api(), controller.signal);
+                        } catch (_) {
+                            // As referências também podem receber links externos em wikitexto.
+                        }
+                    }
+                    const { jobs, skipped } = plan(before, schemas, wiki, scan);
 
                     skipped.forEach(row => {
                         report(row.title, row.reason);
@@ -1112,7 +1451,7 @@
                                 job.title,
                                 (
                                     job.existing
-                                        ? (job.date?.value
+                                        ? (job.date && job.date.value
                                             ? label('Arquivo confirmado: ', "Archive confirmed: ")
                                             : label('Data completada: ', "Date added: "))
                                         : label('Arquivo encontrado: ', "Archive found: ")
@@ -1178,7 +1517,7 @@
                             document.getElementById('wpSummary');
 
                         const summaryBefore =
-                            summaryField?.value;
+                            summaryField && summaryField.value;
 
                         const countBefore = archivedCount;
                         const automaticBefore = automaticSummary;
