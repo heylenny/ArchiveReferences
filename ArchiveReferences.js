@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '0.0.6';
+    const VERSION = '0.0.7';
     const AUTOSTART_PARAM = 'arquivarReferencias';
 
     function label(portuguese, english) {
@@ -498,13 +498,13 @@
         const skipped = [];
         const seen = new Set();
         const archived = standaloneArchives(text, reference, []);
-        function add(source, appendAt, title) {
+        function add(source, sourceStart, appendAt, title) {
             if (!source || seen.has(source.url + source.fragment)) return;
             seen.add(source.url + source.fragment);
             if (archived(source.url)) {
                 skipped.push({ title, reason: label('Arquivo existente preservado.', 'Existing archive preserved.') });
             } else {
-                jobs.push({ source, title, appendAt, inactive: [] });
+                jobs.push({ source, title, sourceStart, appendAt, inactive: [] });
             }
         }
 
@@ -520,7 +520,7 @@
             if (ownedFrames.some(owned => owned.start >= frame.start && owned.start < end)) continue;
             const source = templateFallbackSource(text, frame, schemas && schemas.get(frame.rawName));
             if (source) {
-                add(source, end, source.url + source.fragment);
+                add(source, frame.start, end, source.url + source.fragment);
             } else if (source === undefined) {
                 skipped.push({
                     title: clean(text.slice(frame.start + 2, frame.pipes[0] || frame.close)),
@@ -548,7 +548,7 @@
                 value = trimBareURL(value);
                 position = reference.start + match.index + value.length;
             }
-            add(sourceURL(value), position, title || value);
+            add(sourceURL(value), reference.start + match.index - (bracketed ? 1 : 0), position, title || value);
         }
         return { jobs, skipped };
     }
@@ -906,6 +906,46 @@
                     value.slice(patch.end),
                 text
             );
+    }
+
+    function reviewRanges(text, job) {
+        const source = job.frame || { start: job.sourceStart, end: job.appendAt };
+        const parts = [{ start: source.start, end: source.end, main: true }, ...job.inactive]
+            .sort((a, b) => a.start - b.start);
+        const ranges = [];
+        for (const part of parts) {
+            const previous = ranges[ranges.length - 1];
+            if (previous && !text.slice(previous.end, part.start).trim()) {
+                previous.end = Math.max(previous.end, part.end);
+                previous.main = previous.main || part.main;
+            } else {
+                ranges.push({ start: part.start, end: part.end, main: part.main });
+            }
+        }
+        return ranges;
+    }
+
+    function reviewPositions(reviews, patches) {
+        const offsets = new Set();
+        for (const { ranges } of reviews) {
+            for (const { start, end } of ranges) {
+                offsets.add(start);
+                offsets.add(end);
+            }
+        }
+        // At a shared boundary the preceding source's appended archive is on its left.
+        const ordered = patches.slice().sort((a, b) => a.end - b.end);
+        const positions = new Map();
+        let i = 0;
+        let shift = 0;
+        for (const offset of Array.from(offsets).sort((a, b) => a - b)) {
+            while (i < ordered.length && ordered[i].end <= offset) {
+                const patch = ordered[i++];
+                shift += patch.value.length - (patch.end - patch.start);
+            }
+            positions.set(offset, offset + shift);
+        }
+        return positions;
     }
 
     function editSummary(current, previous, count) {
@@ -1279,6 +1319,82 @@
 
                 list.append(item);
                 details.hidden = false;
+                return item;
+            }
+
+            function addReview(item, passages, appliedText) {
+                const target = passages.find(part => part.main);
+                const start = target.start;
+                const afterText = target.after;
+                const controls = document.createElement('div');
+                controls.className = 'archive-references-review';
+                const jump = document.createElement('button');
+                jump.type = 'button';
+                jump.textContent = label('Ir para a referência', 'Go to reference');
+                jump.addEventListener('click', () => {
+                    const current = read();
+                    let at = start;
+                    if (current !== appliedText) {
+                        // After manual edits, only relocate a passage unique in both versions.
+                        at = current.indexOf(afterText);
+                        if (at < 0 || current.indexOf(afterText, at + 1) !== -1 ||
+                            appliedText.indexOf(afterText) !== start || appliedText.indexOf(afterText, start + 1) !== -1) {
+                            status.textContent = label(
+                                'O rascunho mudou e não foi possível localizar esta referência com segurança. Consulte «Ver alteração».',
+                                'The draft changed and this reference could not be located reliably. Open “View change”.'
+                            );
+                            return;
+                        }
+                    }
+                    if (textbox.getClientRects().length) textbox.focus();
+                    $box.textSelection('setSelection', { start: at, end: at + afterText.length });
+                    if (document.activeElement === textbox) {
+                        // Measure on a copy. The classic textSelection scroll helper rewrites
+                        // the textarea value, which can clear the editor's native undo history.
+                        const mirror = textbox.cloneNode(false);
+                        mirror.removeAttribute('id');
+                        mirror.removeAttribute('name');
+                        mirror.setAttribute('aria-hidden', 'true');
+                        mirror.tabIndex = -1;
+                        const style = getComputedStyle(textbox);
+                        mirror.style.cssText = 'position:fixed;top:0;left:0;visibility:hidden;' +
+                            'pointer-events:none;box-sizing:border-box;border:0;overflow:hidden;min-height:0;height:0;';
+                        mirror.style.width = textbox.clientWidth + 'px';
+                        for (const property of ['font', 'lineHeight', 'letterSpacing', 'padding',
+                            'tabSize', 'whiteSpace', 'overflowWrap', 'wordBreak']) {
+                            mirror.style[property] = style[property];
+                        }
+                        mirror.value = current.slice(0, at) + '\u200b';
+                        textbox.parentNode.appendChild(mirror);
+                        const lineBottom = mirror.scrollHeight - parseFloat(style.paddingBottom || 0);
+                        mirror.remove();
+                        textbox.scrollTop = Math.max(0, lineBottom - textbox.clientHeight / 2);
+                    } else {
+                        $box.textSelection('scrollToCaretPosition');
+                    }
+                });
+
+                const preview = document.createElement('details');
+                const toggle = document.createElement('summary');
+                toggle.textContent = label('Ver alteração', 'View change');
+                preview.append(toggle);
+                for (const [heading, field] of [
+                    [label('Antes', 'Before'), 'before'],
+                    [label('Depois', 'After'), 'after']
+                ]) {
+                    const caption = document.createElement('strong');
+                    caption.textContent = heading;
+                    preview.append(caption);
+                    for (const part of passages) {
+                        if (!part[field]) continue;
+                        const snippet = document.createElement('pre');
+                        snippet.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;margin:.2em 0 .6em';
+                        snippet.textContent = part[field];
+                        preview.append(snippet);
+                    }
+                }
+                controls.append(jump, preview);
+                item.append(controls);
             }
 
             cancel.addEventListener('click', () => {
@@ -1327,6 +1443,7 @@
 
                 last = null;
                 undo.hidden = true;
+                list.querySelectorAll('.archive-references-review').forEach(controls => controls.remove());
 
                 status.textContent =
                     label('Arquivamento desfeito no editor.', "Archiving undone in the editor.");
@@ -1349,6 +1466,7 @@
 
                 const before = read();
                 const changes = [];
+                const reviews = [];
                 const cache = new Map();
 
                 let changed = 0;
@@ -1437,17 +1555,12 @@
                                 url: snapshot.url + job.source.fragment
                             };
 
-                            changes.push(
-                                ...patchesFor(
-                                    before,
-                                    job,
-                                    selected
-                                )
-                            );
+                            const patches = patchesFor(before, job, selected);
+                            changes.push(...patches);
 
                             changed++;
 
-                            report(
+                            const item = report(
                                 job.title,
                                 (
                                     job.existing
@@ -1461,6 +1574,9 @@
                                     : ''),
                                 selected.url
                             );
+                            if (patches.length) {
+                                reviews.push({ item, ranges: reviewRanges(before, job) });
+                            }
                         } catch (error) {
                             if (controller.signal.aborted) {
                                 throw error;
@@ -1560,6 +1676,17 @@
                             countBefore,
                             automaticBefore
                         };
+
+                        const positions = reviewPositions(reviews, changes);
+                        for (const { item, ranges } of reviews) {
+                            const passages = ranges.map(({ start, end, main }) => ({
+                                main,
+                                start: positions.get(start),
+                                before: before.slice(start, end),
+                                after: after.slice(positions.get(start), positions.get(end))
+                            }));
+                            addReview(item, passages, after);
+                        }
                     }
 
                     status.textContent =

@@ -46,3 +46,8 @@ Dates indicate the first public revision of each version, in UTC. The history of
 - **Local citation fields.** Read the wiki’s TemplateData to identify the source URL and archive fields, including parameter aliases and template redirects. On Spanish Wikipedia, `{{Cita web}}` uses `urlarchivo` and `fechaarchivo`.
 - **Links inside references.** When a source in `<ref>` has an existing Wayback capture, the script can add a dated link beside a plain URL or a template whose archive fields it cannot identify. It skips templates with several possible source URLs when it cannot identify the cited one.
 - **Edit summaries.** Link to the shared script on Meta-Wiki from wikis other than Portuguese Wikipedia. Portuguese Wikipedia keeps its local script link and hashtag.
+
+## 0.0.7 — 5 December 2026
+
+- **Go to reference** selects the updated citation in the source editor.
+- **View change** shows the citation’s wikitext before and after archiving.

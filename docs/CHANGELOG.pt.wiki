@@ -41,5 +41,9 @@ As datas indicam a primeira revisão pública de cada versão, em UTC. O histór
 * '''Links dentro das referências.''' Quando encontra uma captura existente para uma fonte em <code><nowiki><ref></nowiki></code>, o script pode acrescentar um link com a data ao lado de uma URL simples ou de uma predefinição cujos campos de arquivo desconhece. Se a predefinição tiver várias URLs e a fonte citada for ambígua, o script pula essa citação.
 * '''Resumos de edição.''' Nas demais wikis, o resumo aponta para o script compartilhado no Meta-Wiki. Na Wikipédia em português, mantém o link local e a hashtag em português.
 
+== <span id="0.0.7"></span>0.0.7 – 05/12/2026 ==
+* '''Ir para a referência''' seleciona a citação atualizada no editor de código-fonte.
+* '''Ver alteração''' mostra o wikitexto da citação antes e depois do arquivamento.
+
 [[Categoria:!Subpáginas de Heylenny]]
 <!-- Original revision: https://pt.wikipedia.org/w/index.php?oldid=73583946 -->
