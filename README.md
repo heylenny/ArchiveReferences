@@ -18,6 +18,8 @@ Updates on Wikipedia and GitHub are currently synchronized manually.
 
 Created by [Lenny Maidana](https://meta.wikimedia.org/wiki/User:Heylenny) with assistance from Codex.
 
+The idea for this script grew out of [WikiDemocracia](https://pt.wikipedia.org/wiki/Wikip%C3%A9dia:WikiDemocracia), a [Wikimedia Brasil](https://pt.wikipedia.org/wiki/Wikimedia_Brasil) initiative organized by [AHilsenbeck (WMB)](https://meta.wikimedia.org/wiki/User:AHilsenbeck_%28WMB%29), [EPorto (WMB)](https://meta.wikimedia.org/wiki/User:EPorto_%28WMB%29), and [CCosta (WMB)](https://meta.wikimedia.org/wiki/User:CCosta_%28WMB%29), with the participation of Wikimedians in Residence [Hellidy M.](https://meta.wikimedia.org/wiki/User:Hellidy_%28Democr%29) and [Victor L.](https://meta.wikimedia.org/wiki/User:Victor_%28Democr%29).
+
 ## License
 
 Archive References is licensed under [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](LICENSE).
