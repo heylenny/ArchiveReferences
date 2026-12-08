@@ -493,7 +493,7 @@
         return trimmed;
     }
 
-    function fallbackReference(text, reference, frames, ownedFrames, schemas, wiki) {
+    function fallbackReference(text, reference, frames, ownedFrames, schemas, wiki, dateStyle) {
         const jobs = [];
         const skipped = [];
         const seen = new Set();
@@ -509,7 +509,7 @@
                     skipped.push({ title, reason: label('Arquivo existente preservado.', 'Existing archive preserved.') });
                 }
             } else {
-                jobs.push({ source, title, sourceStart, appendAt, inactive: [], wiki });
+                jobs.push({ source, title, sourceStart, appendAt, inactive: [], wiki, dateStyle });
             }
         }
 
@@ -543,7 +543,7 @@
                     relabel: {
                         start: labelStart,
                         end: end,
-                        value: archiveLinkSuffix(existing.date, wiki)
+                        value: archiveLinkSuffix(existing.date, wiki, dateStyle)
                     }
                 };
                 migrations.push(job);
@@ -612,9 +612,43 @@
         return Number(day) + ' ' + months[Number(month) - 1] + ' ' + year;
     }
 
-    function archiveLinkSuffix(date, wiki) {
+    function archiveDateDisplay(date, style) {
+        if (style === 'dmy') return englishDate(date);
+        if (style === 'mdy') {
+            const [day, month, year] = englishDate(date).split(' ');
+            return month + ' ' + day + ', ' + year;
+        }
+        return date;
+    }
+
+    // Prefer existing access/archive date conventions; YMD is the fallback.
+    // Never rewrite an editor's existing archive-date or access-date.
+    function englishArchiveStyle(text, frames) {
+        const styles = new Set();
+        for (const frame of frames) {
+            if (!frame.native) continue;
+            for (const param of parameters(text, frame)) {
+                if (!/^(?:access-date|accessdate|archive-date|archivedate)$/.test(param.key)) continue;
+                const value = param.value;
+                if (/^\d{4}-\d{2}-\d{2}$/.test(value)) styles.add('ymd');
+                else if (/^\d{1,2} [A-Za-z]+ \d{4}$/.test(value)) styles.add('dmy');
+                else if (/^[A-Za-z]+ \d{1,2}, \d{4}$/.test(value)) styles.add('mdy');
+            }
+        }
+        const directive = frames.find(frame => /^(?:use dmy dates|use mdy dates)$/.test(nameOf(frame.rawName)));
+        if (directive) {
+            const setting = parameters(text, directive).find(param => param.key === 'cs1-dates');
+            if (!setting || !setting.value || /^(?:l|ll|s|ss)$/.test(setting.value)) {
+                return nameOf(directive.rawName) === 'use dmy dates' ? 'dmy' : 'mdy';
+            }
+            if (/^(?:ly|sy|y)$/.test(setting.value)) return 'ymd';
+        }
+        return styles.size === 1 ? styles.values().next().value : 'ymd';
+    }
+
+    function archiveLinkSuffix(date, wiki, dateStyle) {
         return wiki === 'enwiki'
-            ? 'Archived] from the original on ' + englishDate(date)
+            ? 'Archived] from the original on ' + archiveDateDisplay(date, dateStyle)
             : archiveLinkLabel(date, wiki) + ']';
     }
 
@@ -627,7 +661,7 @@
         return {
             start: job.appendAt,
             end: job.appendAt,
-            value: ' [' + href + ' ' + archiveLinkSuffix(snapshot.date, job.wiki)
+            value: ' [' + href + ' ' + archiveLinkSuffix(snapshot.date, job.wiki, job.dateStyle)
         };
     }
 
@@ -738,6 +772,7 @@
         const jobs = [];
         const skipped = [];
         const { frames, references } = scan;
+        const dateStyle = wiki === 'enwiki' ? englishArchiveStyle(text, frames) : null;
         const recognized = new Map();
         for (const frame of frames) {
             const schema = frame.native || schemas.get(frame.rawName);
@@ -819,12 +854,31 @@
                 source,
                 inactive: notices.get(frame.start) || [],
                 wiki,
+                dateStyle,
                 statusFields: params.filter(param => /^(?:url-status|url status|urlstatus|dead-url|deadurl|urlmorta|ligação inativa|ligação inactiva|datali|li)$/.test(param.key)),
                 statusKey: frame.native && wiki === 'enwiki' ? 'url-status' :
                     frame.native && wiki === 'ptwiki' && /^(?:citar (?:web|jornal|periódico|revista|livro|vídeo|episódio|relatório|mapa|tese|comunicado de imprensa)|cite (?:web|news|journal|book|magazine|report|conference|press release|video|episode|encyclopedia|thesis))$/.test(nameOf(frame.rawName)) ? 'urlmorta' : null
             };
 
             if (archive && archive.value) {
+                // Existing English CS1 archive: check the original without requesting
+                // another snapshot, only when the status field is missing or empty.
+                const statusFields = job.statusFields;
+                if (wiki === 'enwiki' && job.statusKey === 'url-status' && source &&
+                    date && date.value && !job.inactive.length &&
+                    (!statusFields.length || (statusFields.length === 1 &&
+                        statusFields[0].key === 'url-status' && !statusFields[0].value))) {
+                    let existing;
+                    try {
+                        existing = wayback(archive.value.replace(/&amp;|&#0*38;|&#x0*26;/gi, '&'));
+                    } catch (_) {
+                        // Leave malformed or ambiguous archive URLs untouched.
+                    }
+                    if (existing && sameResource(existing.original, source.url)) {
+                        jobs.push({ ...job, existing, statusOnly: true });
+                        continue;
+                    }
+                }
                 if (!(date && date.value) || job.inactive.length) {
                     let existing;
 
@@ -870,7 +924,7 @@
         }
 
         for (const reference of references) {
-            const fallback = fallbackReference(text, reference, reference.frames, reference.owned, schemas, wiki);
+            const fallback = fallbackReference(text, reference, reference.frames, reference.owned, schemas, wiki, dateStyle);
             const covered = new Set(reference.owned.map(frame => nativeSources.get(frame.start)));
             for (const job of fallback.jobs) {
                 if (job.relabel || !covered.has(job.source.url + job.source.fragment)) jobs.push(job);
@@ -955,7 +1009,7 @@
                 fill(
                     job.date,
                     job.schema.date[0],
-                    snapshot.date
+                    job.wiki === 'enwiki' ? archiveDateDisplay(snapshot.date, job.dateStyle) : snapshot.date
                 );
             }
         }
@@ -1760,13 +1814,15 @@
                             const patches = patchesFor(before, job, selected, health);
                             changes.push(...patches);
 
-                            changed++;
+                            if (patches.length) changed++;
 
                             const item = report(
                                 job.title,
                                 (
                                     job.relabel
                                         ? label('Texto do arquivo corrigido: ', 'Archive link label corrected: ')
+                                        : job.statusOnly
+                                        ? (patches.length ? label('Estado da URL atualizado; captura preservada: ', 'URL status updated; capture preserved: ') : label('Captura preservada; nenhuma alteração: ', 'Capture preserved; no change: '))
                                         : job.existing
                                         ? (job.date && job.date.value
                                             ? label('Arquivo confirmado: ', "Archive confirmed: ")
