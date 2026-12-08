@@ -517,7 +517,7 @@
         const visible = visibleReference(text, reference, frames, linkRanges);
         // Unbalanced templates or template arguments can hide a link boundary.
         if (/\{\{|\}\}/.test(visible)) return { jobs, skipped };
-        if (wiki === 'ptwiki') {
+        if (wiki === 'ptwiki' || wiki === 'enwiki') {
             const oldLinks = /\[(https?:\/\/web\.archive\.org\/web\/\d{14}(?:[a-z]+_)?\/https?:\/\/[^\s\[\]{}<>|]+)[ \t]+(Wayback Machine \(\d{4}-\d{2}-\d{2}\))\]/gi;
             let match;
             while ((match = oldLinks.exec(visible))) {
@@ -542,8 +542,8 @@
                     wiki,
                     relabel: {
                         start: labelStart,
-                        end: end - 1,
-                        value: archiveLinkLabel(existing.date, wiki)
+                        end: end,
+                        value: archiveLinkSuffix(existing.date, wiki)
                     }
                 };
                 migrations.push(job);
@@ -605,12 +605,29 @@
         return 'Cópia arquivada em ' + Number(day) + ' de ' + months[Number(month) - 1] + ' de ' + year;
     }
 
+    function englishDate(date) {
+        const [year, month, day] = date.split('-');
+        const months = ['January', 'February', 'March', 'April', 'May', 'June',
+            'July', 'August', 'September', 'October', 'November', 'December'];
+        return Number(day) + ' ' + months[Number(month) - 1] + ' ' + year;
+    }
+
+    function archiveLinkSuffix(date, wiki) {
+        return wiki === 'enwiki'
+            ? 'Archived] from the original on ' + englishDate(date)
+            : archiveLinkLabel(date, wiki) + ']';
+    }
+
+    function isDeadNotice(frame) {
+        return /^(?:ligação inativa|ligação inactiva|dead link|deadlink)$/.test(nameOf(frame.rawName));
+    }
+
     function fallbackPatch(job, snapshot) {
         const href = encodeCaptureURL(snapshot.url).replace(/&/g, '&amp;');
         return {
             start: job.appendAt,
             end: job.appendAt,
-            value: ' [' + href + ' ' + archiveLinkLabel(snapshot.date, job.wiki) + ']'
+            value: ' [' + href + ' ' + archiveLinkSuffix(snapshot.date, job.wiki)
         };
     }
 
@@ -675,13 +692,13 @@
 
             // Com várias citações no mesmo <ref>, o alcance do aviso é ambíguo.
             if (citations.length !== 1 || scope.some(frame =>
-                frame !== citations[0] && templateName(frame) !== 'ligação inativa'
+                frame !== citations[0] && !isDeadNotice(frame)
             ) || /https?:\/\//i.test(text.slice(reference.start, citations[0].start) +
                 text.slice(citations[0].end, reference.end))) {
                 continue;
             }
 
-            scope.filter(frame => templateName(frame) === 'ligação inativa')
+            scope.filter(isDeadNotice)
                 .forEach(notice => add(citations[0], notice));
         }
 
@@ -698,7 +715,7 @@
             const name = templateName(frame);
 
             if (
-                name === 'ligação inativa' && previous &&
+                isDeadNotice(frame) && previous &&
                 !clean(text.slice(previous.end, frame.start))
             ) {
                 add(previous.citation, frame);
@@ -800,7 +817,11 @@
                 date,
                 title,
                 source,
-                inactive: notices.get(frame.start) || []
+                inactive: notices.get(frame.start) || [],
+                wiki,
+                statusFields: params.filter(param => /^(?:url-status|url status|urlstatus|dead-url|deadurl|urlmorta|ligação inativa|ligação inactiva|datali|li)$/.test(param.key)),
+                statusKey: frame.native && wiki === 'enwiki' ? 'url-status' :
+                    frame.native && wiki === 'ptwiki' && /^(?:citar (?:web|jornal|periódico|revista|livro|vídeo|episódio|relatório|mapa|tese|comunicado de imprensa)|cite (?:web|news|journal|book|magazine|report|conference|press release|video|episode|encyclopedia|thesis))$/.test(nameOf(frame.rawName)) ? 'urlmorta' : null
             };
 
             if (archive && archive.value) {
@@ -856,17 +877,52 @@
             }
             skipped.push(...fallback.skipped);
         }
+        // Keep notices scoped to the source, and never add a second ambiguous notice.
+        for (const job of jobs) {
+            if (job.relabel) continue;
+            const at = job.frame ? job.frame.end : job.appendAt;
+            const ref = references.find(range => at > range.start && at <= range.end);
+            const adjacent = frames.find(frame => isDeadNotice(frame) && frame.start >= at &&
+                !clean(text.slice(at, frame.start)));
+            const noticesInRef = ref ? ref.frames.filter(isDeadNotice) : [];
+            job.hasDeadNotice = Boolean(job.inactive.length || adjacent || noticesInRef.length);
+            job.canTagDead = !job.hasDeadNotice && (!job.frame ||
+                !frames.some(frame => frame.start < job.frame.start && frame.end >= job.frame.end));
+            if ((wiki === 'ptwiki' || wiki === 'enwiki') && job.appendAt !== undefined && adjacent && (!ref || adjacent.end <= ref.end)) {
+                job.inactive = [{ start: adjacent.start, end: adjacent.end, value: '', rank: 2 }];
+            }
+        }
         jobs.sort((a, b) => Number(Boolean(b.relabel)) - Number(Boolean(a.relabel)) ||
             (a.frame ? a.frame.start : a.appendAt) - (b.frame ? b.frame.start : b.appendAt));
         return { jobs, skipped };
     }
 
-    function patchesFor(text, job, snapshot) {
-        if (!snapshot) {
+    function deadNoticePatch(job, now = new Date()) {
+        if (!job.canTagDead || knownDead(job) || (job.statusFields || []).some(field => field.value)) return [];
+        const at = job.frame ? job.frame.end : job.appendAt;
+        let value;
+        if (job.wiki === 'ptwiki') {
+            value = '{{Ligação inativa}}';
+        } else if (job.wiki === 'enwiki') {
+            const date = englishDate(now.toISOString().slice(0, 10)).replace(/^\d+ /, '');
+            value = '{{Dead link|date=' + date + '}}';
+        } else {
             return [];
         }
+        return [{ start: at, end: at, value: ' ' + value }];
+    }
+
+    function knownDead(job) {
+        return job.hasDeadNotice || (job.statusFields || []).some(field =>
+            /^(?:dead|unfit|usurped|yes|sim|true|1)$/i.test(field.value));
+    }
+
+    function patchesFor(text, job, snapshot, health) {
+        if (!snapshot) {
+            return health && health.state === 'dead' ? deadNoticePatch(job) : [];
+        }
         if (job.relabel) return [job.relabel];
-        if (job.appendAt !== undefined) return [fallbackPatch(job, snapshot)];
+        if (job.appendAt !== undefined) return [fallbackPatch(job, snapshot)].concat(job.inactive || []);
 
         const patches = [];
         const additions = [];
@@ -901,6 +957,16 @@
                     job.schema.date[0],
                     snapshot.date
                 );
+            }
+        }
+
+        if (job.statusKey && health && /^(?:live|dead)$/.test(health.state)) {
+            const fields = job.statusFields || [];
+            const value = job.statusKey === 'urlmorta'
+                ? (health.state === 'dead' ? 'sim' : 'não') : health.state;
+            if (!fields.length) fill(null, job.statusKey, value);
+            else if (fields.length === 1 && fields[0].key === job.statusKey && !fields[0].value) {
+                fill(fields[0], job.statusKey, value);
             }
         }
 
@@ -1017,6 +1083,66 @@
         };
     }
 
+    // Citoid reports metadata failures, not necessarily the origin's HTTP status.
+    async function checkOriginal(url, signal, request = fetch, citationBase) {
+        const unknown = { state: 'unknown' };
+        let target;
+        try { target = new URL(url); } catch (_) { return unknown; }
+        // Do not probe IP literals, single-label hosts or local/private host suffixes.
+        if (!/^https?:$/.test(target.protocol) || target.username || target.password ||
+            !target.hostname.includes('.') || /^(?:\d+\.|\[)/.test(target.hostname) ||
+            /(?:^|\.)(?:localhost|local|internal|test|invalid|onion|home|lan)\.?$/i.test(target.hostname)) return unknown;
+        const controller = new AbortController();
+        const abort = () => controller.abort();
+        if (signal && signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+        if (signal) signal.addEventListener('abort', abort, { once: true });
+        const timer = setTimeout(abort, 5000);
+        try {
+            const response = await request(url, {
+                method: 'GET', mode: 'cors', redirect: 'follow',
+                credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal
+            });
+            if (response.body) response.body.cancel().catch(() => {});
+            if (signal && signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+            if (response.status === 404 || response.status === 410) return { state: 'dead', code: response.status };
+            if (response.status === 200 && !response.redirected) return { state: 'live', code: 200 };
+            return { state: 'unknown', code: response.status };
+        } catch (_) {
+            if (signal && signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+        } finally {
+            clearTimeout(timer);
+            if (signal) signal.removeEventListener('abort', abort);
+        }
+        if (!citationBase) return unknown;
+        const second = new AbortController();
+        const cancel = () => second.abort();
+        if (signal && signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+        if (signal) signal.addEventListener('abort', cancel, { once: true });
+        const timeout = setTimeout(cancel, 5000);
+        try {
+            const response = await request(citationBase + encodeURIComponent(url), {
+                credentials: 'omit', referrerPolicy: 'no-referrer', signal: second.signal
+            });
+            if (response.body) response.body.cancel().catch(() => {});
+            if (signal && signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+            return { state: 'unknown', citoid: response.status };
+        } catch (_) {
+            if (signal && signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+            return unknown;
+        } finally {
+            clearTimeout(timeout);
+            if (signal) signal.removeEventListener('abort', cancel);
+        }
+    }
+
+    function healthLabel(health) {
+        if (!health) return '';
+        if (health.state === 'dead') return label('URL original inativa (HTTP ', 'Original URL dead (HTTP ') + health.code + ')';
+        if (health.state === 'live') return label('URL original acessível (HTTP ', 'Original URL reachable (HTTP ') + health.code + ')';
+        if (health.citoid === 404) return label('Citoid 404: possível ligação inativa; confirmar manualmente.', 'Citoid 404: possible dead link; confirm manually.');
+        return label('Estado da URL original indeterminado.', 'Original URL status unknown.');
+    }
+
     async function lookup(url, signal, request = fetch) {
         const endpoint =
             'https://archive.org/wayback/available?url=' +
@@ -1126,7 +1252,10 @@
             patchesFor,
             applyPatches,
             editSummary,
-            lookup
+            lookup,
+            checkOriginal,
+            deadNoticePatch,
+            knownDead
         };
 
         return;
@@ -1516,9 +1645,11 @@
                 const changes = [];
                 const reviews = [];
                 const cache = new Map();
+                const healthCache = new Map();
 
                 let changed = 0;
                 let missing = 0;
+                let tagged = 0;
                 let errors = 0;
                 let consecutiveErrors = 0;
                 let done = 0;
@@ -1586,16 +1717,37 @@
                             }
 
                             consecutiveErrors = 0;
+                            let health;
+                            if (!job.relabel && job.source && (wiki === 'ptwiki' || wiki === 'enwiki')) {
+                                if (!healthCache.has(job.source.url)) {
+                                    const citationBase = '/api/rest_v1/data/citation/mediawiki/';
+                                    healthCache.set(job.source.url, await checkOriginal(job.source.url, controller.signal, fetch, citationBase));
+                                }
+                                health = healthCache.get(job.source.url);
+                            }
 
                             if (!snapshot) {
                                 missing++;
 
-                                report(
-                                    job.title,
-                                    label('Sem captura disponível na API.', "No capture available from the API."),
-                                    'https://web.archive.org/save?url=' + encodeURIComponent(job.source.url),
-                                    label(' Solicitar captura no Wayback', " Request a Wayback capture")
-                                );
+                                const dead = (health && health.state === 'dead') || knownDead(job);
+                                const message = label('Sem captura disponível na API. ', 'No capture available from the API. ') + healthLabel(health);
+                                if (dead) {
+                                    const patches = patchesFor(before, job, null, health);
+                                    const item = report(job.title, message + (patches.length
+                                        ? label(' Aviso de ligação inativa adicionado.', ' Dead link notice added.')
+                                        : label(' Não solicitar nova captura; conferir aviso existente ou estado manualmente.', ' Do not request a new capture; review existing notice or status.')));
+                                    if (patches.length) {
+                                        changes.push(...patches);
+                                        changed++;
+                                        tagged++;
+                                        reviews.push({ item, ranges: reviewRanges(before, job) });
+                                    }
+                                } else {
+                                    report(job.title, message + (health && health.state === 'unknown'
+                                        ? label(' Confirme que a página está ativa antes de solicitar a captura.', ' Confirm the page is live before requesting a capture.') : ''),
+                                        'https://web.archive.org/save?url=' + encodeURIComponent(job.source.url),
+                                        label(' Solicitar captura no Wayback', ' Request a Wayback capture'));
+                                }
 
                                 continue;
                             }
@@ -1605,7 +1757,7 @@
                                 url: snapshot.url + job.source.fragment
                             };
 
-                            const patches = patchesFor(before, job, selected);
+                            const patches = patchesFor(before, job, selected, health);
                             changes.push(...patches);
 
                             changed++;
@@ -1626,6 +1778,7 @@
                                     : ''),
                                 selected.url
                             );
+                            if (health) item.append(document.createTextNode(' — ' + healthLabel(health)));
                             if (patches.length) {
                                 reviews.push({ item, ranges: reviewRanges(before, job) });
                             }
@@ -1746,6 +1899,7 @@
                         label(' referência(s) atualizada(s); ', " reference(s) updated; ") +
                         missing +
                         label(' sem captura; ', " without captures; ") +
+                        tagged + label(' marcada(s) como inativa(s); ', ' tagged as dead; ') +
                         errors +
                         label(' falha(s).', " failure(s).") +
                         (stopped ? label(' Consulta interrompida.', " Search stopped.") : '') +
