@@ -1,6 +1,6 @@
 # Changelog
 
-Version history of [Archive References](https://meta.wikimedia.org/wiki/User:Heylenny/ArchiveReferences). The release notes are maintained on [GitHub](https://github.com/heylenny/ArquivarReferencias/blob/main/CHANGELOG.md) and published automatically on this page.
+Version history of [Archive References](https://meta.wikimedia.org/wiki/User:Heylenny/ArchiveReferences). The release notes are maintained on [GitHub](https://github.com/heylenny/ArquivarReferencias/blob/main/CHANGELOG.md) and may be published manually on Wikimedia.
 
 Dates indicate the first public revision of each version, in UTC. The history of the first four versions was reconstructed from public revisions of the script. Originally labeled 1.0.0 through 1.0.3, they appear here as 0.0.0 through 0.0.3, following the numbering adopted in version 0.0.4.
 
@@ -55,3 +55,4 @@ Dates indicate the first public revision of each version, in UTC. The history of
 ## 0.0.8 — 8 December 2026
 
 - **Request a Wayback capture.** When no snapshot is available, offer a link to Wayback’s Save Page Now for the source URL. Opening the link is a manual action; the script does not request captures or edit pages automatically.
+- **Portuguese archive link labels.** Use `Cópia arquivada em D de mês de AAAA` for standalone Wayback links on Portuguese Wikipedia. Update legacy `Wayback Machine (YYYY-MM-DD)` labels using the existing capture timestamp, without changing the archive URL or making another Wayback request. Other wikis retain their existing behavior.
