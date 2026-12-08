@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '0.0.7';
+    const VERSION = '0.0.8';
     const AUTOSTART_PARAM = 'arquivarReferencias';
 
     function label(portuguese, english) {
@@ -1297,7 +1297,7 @@
                 dialogCount = archivedCount;
             });
 
-            function report(title, message, url) {
+            function report(title, message, url, linkText) {
                 const item = document.createElement('li');
 
                 item.append(
@@ -1312,7 +1312,7 @@
                     link.href = url;
                     link.target = '_blank';
                     link.rel = 'noopener noreferrer';
-                    link.textContent = label(' Abrir captura', " Open capture");
+                    link.textContent = linkText || label(' Abrir captura', " Open capture");
 
                     item.append(link);
                 }
@@ -1544,7 +1544,9 @@
 
                                 report(
                                     job.title,
-                                    label('Sem captura disponível na API.', "No capture available from the API.")
+                                    label('Sem captura disponível na API.', "No capture available from the API."),
+                                    'https://web.archive.org/save?url=' + encodeURIComponent(job.source.url),
+                                    label(' Solicitar captura no Wayback', " Request a Wayback capture")
                                 );
 
                                 continue;
