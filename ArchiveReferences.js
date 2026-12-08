@@ -493,18 +493,23 @@
         return trimmed;
     }
 
-    function fallbackReference(text, reference, frames, ownedFrames, schemas) {
+    function fallbackReference(text, reference, frames, ownedFrames, schemas, wiki) {
         const jobs = [];
         const skipped = [];
         const seen = new Set();
         const archived = standaloneArchives(text, reference, []);
+        const migrations = [];
         function add(source, sourceStart, appendAt, title) {
             if (!source || seen.has(source.url + source.fragment)) return;
             seen.add(source.url + source.fragment);
             if (archived(source.url)) {
-                skipped.push({ title, reason: label('Arquivo existente preservado.', 'Existing archive preserved.') });
+                if (!migrations.some(job => sameResource(job.existing.original, source.url) ||
+                    sameResource(job.existing.original, encodeCaptureURL(source.url)) ||
+                    sameResource(trimBareURL(job.existing.original), source.url))) {
+                    skipped.push({ title, reason: label('Arquivo existente preservado.', 'Existing archive preserved.') });
+                }
             } else {
-                jobs.push({ source, title, sourceStart, appendAt, inactive: [] });
+                jobs.push({ source, title, sourceStart, appendAt, inactive: [], wiki });
             }
         }
 
@@ -512,6 +517,39 @@
         const visible = visibleReference(text, reference, frames, linkRanges);
         // Unbalanced templates or template arguments can hide a link boundary.
         if (/\{\{|\}\}/.test(visible)) return { jobs, skipped };
+        if (wiki === 'ptwiki') {
+            const oldLinks = /\[(https?:\/\/web\.archive\.org\/web\/\d{14}(?:[a-z]+_)?\/https?:\/\/[^\s\[\]{}<>|]+)[ \t]+(Wayback Machine \(\d{4}-\d{2}-\d{2}\))\]/gi;
+            let match;
+            while ((match = oldLinks.exec(visible))) {
+                const start = reference.start + match.index;
+                const end = reference.start + oldLinks.lastIndex;
+                // Do not edit comments, protected text, or template parameters.
+                if (text.slice(start, end) !== match[0]) continue;
+                let existing;
+                try {
+                    existing = wayback(match[1].replace(/&amp;|&#0*38;|&#x0*26;/gi, '&'));
+                } catch (_) {
+                    continue;
+                }
+                if (!existing) continue;
+                const labelStart = end - 1 - match[2].length;
+                const job = {
+                    title: existing.original,
+                    existing,
+                    sourceStart: start,
+                    appendAt: end,
+                    inactive: [],
+                    wiki,
+                    relabel: {
+                        start: labelStart,
+                        end: end - 1,
+                        value: archiveLinkLabel(existing.date, wiki)
+                    }
+                };
+                migrations.push(job);
+                jobs.push(job);
+            }
+        }
         let end = reference.start;
         for (const frame of frames) {
             if (frame.start < end) continue;
@@ -559,12 +597,20 @@
         );
     }
 
+    function archiveLinkLabel(date, wiki) {
+        if (wiki !== 'ptwiki') return 'Wayback Machine (' + date + ')';
+        const [year, month, day] = date.split('-');
+        const months = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+            'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+        return 'Cópia arquivada em ' + Number(day) + ' de ' + months[Number(month) - 1] + ' de ' + year;
+    }
+
     function fallbackPatch(job, snapshot) {
         const href = encodeCaptureURL(snapshot.url).replace(/&/g, '&amp;');
         return {
             start: job.appendAt,
             end: job.appendAt,
-            value: ' [' + href + ' Wayback Machine (' + snapshot.date + ')]'
+            value: ' [' + href + ' ' + archiveLinkLabel(snapshot.date, job.wiki) + ']'
         };
     }
 
@@ -803,14 +849,15 @@
         }
 
         for (const reference of references) {
-            const fallback = fallbackReference(text, reference, reference.frames, reference.owned, schemas);
+            const fallback = fallbackReference(text, reference, reference.frames, reference.owned, schemas, wiki);
             const covered = new Set(reference.owned.map(frame => nativeSources.get(frame.start)));
             for (const job of fallback.jobs) {
-                if (!covered.has(job.source.url + job.source.fragment)) jobs.push(job);
+                if (job.relabel || !covered.has(job.source.url + job.source.fragment)) jobs.push(job);
             }
             skipped.push(...fallback.skipped);
         }
-        jobs.sort((a, b) => (a.frame ? a.frame.start : a.appendAt) - (b.frame ? b.frame.start : b.appendAt));
+        jobs.sort((a, b) => Number(Boolean(b.relabel)) - Number(Boolean(a.relabel)) ||
+            (a.frame ? a.frame.start : a.appendAt) - (b.frame ? b.frame.start : b.appendAt));
         return { jobs, skipped };
     }
 
@@ -818,6 +865,7 @@
         if (!snapshot) {
             return [];
         }
+        if (job.relabel) return [job.relabel];
         if (job.appendAt !== undefined) return [fallbackPatch(job, snapshot)];
 
         const patches = [];
@@ -1565,7 +1613,9 @@
                             const item = report(
                                 job.title,
                                 (
-                                    job.existing
+                                    job.relabel
+                                        ? label('Texto do arquivo corrigido: ', 'Archive link label corrected: ')
+                                        : job.existing
                                         ? (job.date && job.date.value
                                             ? label('Arquivo confirmado: ', "Archive confirmed: ")
                                             : label('Data completada: ', "Date added: "))
