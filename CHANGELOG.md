@@ -51,3 +51,8 @@ Dates indicate the first public revision of each version, in UTC. The history of
 
 - **Go to reference** selects the updated citation in the source editor.
 - **View change** shows the citation’s wikitext before and after archiving.
+
+## 0.0.8 — 8 December 2026
+
+- **Request a Wayback capture.** When no snapshot is available, offer a link to Wayback’s Save Page Now for the source URL. Opening the link is a manual action; the script does not request captures or edit pages automatically.
+- **Solicitar captura no Wayback.** Quando não há captura disponível, oferece um link para o Save Page Now do Wayback com a URL original. Abrir o link é uma ação manual; o script não solicita capturas nem salva edições automaticamente.
