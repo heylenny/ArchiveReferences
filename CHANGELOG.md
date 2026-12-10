@@ -59,3 +59,8 @@ Dates indicate the first public revision of each version, in UTC. The history of
 - **Dead link detection.** On Portuguese and English Wikipedia, check original URL availability during archiving and populate the appropriate citation status parameters when the HTTP response is conclusive. If a URL is confirmed dead (HTTP 404 or 410) and no snapshot is available, add the local dead-link template where appropriate instead of offering a new capture request.
 - **Existing archived citations.** On English Wikipedia, check the original URL status of previously archived citations with a missing or empty `url-status` parameter, without requesting another Wayback snapshot or modifying existing archive URLs and dates.
 - **Preservation and safety.** Preserve existing editor-supplied parameters, prevent duplicate dead-link notices and flag inconclusive results, including Citoid metadata errors and blocked requests, for manual review.
+
+## 0.0.9 — 10 December 2026
+
+- **Compact existing Wayback citations.** On Portuguese Wikipedia, replace equivalent archive URL and archive date parameters with a single `wayb` timestamp in compatible citation templates, reducing wikitext size without requesting another capture. Require the archived target to match the original URL exactly and the archive date to match the timestamp. Preserve non-Wayback archives, ambiguous parameters, comments and editor-supplied status values.
+- **Byte savings.** Report the number of compacted citations and UTF-8 bytes saved in the results panel, with the existing review and undo controls.
