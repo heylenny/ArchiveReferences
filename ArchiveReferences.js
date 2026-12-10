@@ -3,6 +3,25 @@
 
     const VERSION = '0.0.9';
     const AUTOSTART_PARAM = 'arquivarReferencias';
+    const PLACEMENT_OPTION = 'userjs-archivereferences-placement';
+
+    function shortcutPlacement(value) {
+        return ['tools', 'tabs', 'both'].includes(value) ? value : 'tools';
+    }
+
+    function shortcutPortlets(skin, preference, exists) {
+        if (skin !== 'vector-2022') {
+            const legacy = ['p-views', 'p-cactions', 'p-tb', 'p-navigation'].find(exists);
+            return legacy ? [legacy] : [];
+        }
+        const placement = shortcutPlacement(preference);
+        const desired = placement === 'both' ? ['p-views', 'p-tb'] : [placement === 'tabs' ? 'p-views' : 'p-tb'];
+        const available = desired.filter(exists);
+        if (available.length) return available;
+        // Keep the shortcut reachable if a customized layout omits the requested portlet.
+        const fallback = ['p-tb', 'p-views'].find(exists);
+        return fallback ? [fallback] : [];
+    }
 
     function label(portuguese, english) {
         const language = typeof mw === 'undefined' ? 'pt' : mw.config.get('wgUserLanguage');
@@ -1500,6 +1519,8 @@
             emptyTaskCounts,
             addTaskCounts,
             summaryTask,
+            shortcutPlacement,
+            shortcutPortlets,
             parseEnglishDate,
             manualStatusInfo,
             manualStatusPatch,
@@ -1525,62 +1546,146 @@
 
     mw.loader.using([
         'mediawiki.util',
-        'jquery.textSelection'
+        'jquery.textSelection',
+        'user.options'
     ]).then(function () {
         let autoStartRequested =
             mw.util.getParamValue(AUTOSTART_PARAM) === '1';
 
+        const skin = mw.config.get('skin') || mw.config.get('wgSkin');
+        let placement = shortcutPlacement(mw.user.options.get(PLACEMENT_OPTION));
+
         function addArchiveTab() {
             if (
-                document.getElementById('ca-arquivar-referencias') ||
                 mw.config.get('wgAction') !== 'view' ||
                 mw.config.get('wgPageContentModel') !== 'wikitext' ||
                 !(mw.config.get('wgArticleId') > 0) ||
                 mw.config.get('wgNamespaceNumber') < 0 ||
                 mw.config.get('wgIsProbablyEditable') === false
-            ) {
-                return;
+            ) return;
+
+            const portlets = shortcutPortlets(skin, placement, id => Boolean(document.getElementById(id)));
+            const ids = ['ca-arquivar-referencias', 't-arquivar-referencias'];
+            const url = mw.util.getUrl(mw.config.get('wgPageName'), {
+                action: 'edit', venoautoload: '1', [AUTOSTART_PARAM]: '1'
+            });
+            const desiredIds = new Set();
+            for (const portletId of portlets) {
+                const id = skin === 'vector-2022' && portletId === 'p-tb' ? ids[1] : ids[0];
+                desiredIds.add(id);
+                if (document.getElementById(id)) continue;
+                const portlet = document.getElementById(portletId);
+                const historyTab = document.getElementById('ca-history');
+                const nextNode = historyTab && portlet.contains(historyTab) ? historyTab : undefined;
+                mw.util.addPortletLink(portletId, url,
+                    label('Arquivar referências', 'Archive references'), id,
+                    label('Abrir o código-fonte e buscar capturas no Wayback', 'Open the source editor and search Wayback for captures'),
+                    null, nextNode);
             }
-
-            const skin = mw.config.get('skin') || mw.config.get('wgSkin');
-            // Vector 2022: use only its native pinnable/collapsible Tools menu.
-            const portletId = (skin === 'vector-2022'
-                ? ['p-tb']
-                : ['p-views', 'p-cactions', 'p-tb', 'p-navigation']
-            ).find(id => document.getElementById(id));
-
-            const portlet = document.getElementById(portletId);
-
-            if (!portlet) {
-                return;
+            for (const id of ids) {
+                const old = document.getElementById(id);
+                if (old && !desiredIds.has(id)) old.remove();
             }
+        }
 
-            const url = mw.util.getUrl(
-                mw.config.get('wgPageName'),
-                {
-                    action: 'edit',
-                    venoautoload: '1',
-                    [AUTOSTART_PARAM]: '1'
+        function addPlacementSettings() {
+            if (skin !== 'vector-2022' || !document.getElementById('p-tb') ||
+                document.getElementById('t-archivereferences-settings') ||
+                !mw.config.get('wgUserName')) return;
+            const entry = mw.util.addPortletLink('p-tb', '#',
+                label('Configurações do ArquivarReferências', 'ArchiveReferences settings'),
+                't-archivereferences-settings',
+                label('Escolher a localização do atalho', 'Choose the shortcut location'));
+            if (entry) entry.addEventListener('click', event => {
+                event.preventDefault();
+                openPlacementSettings();
+            });
+        }
+
+        function openPlacementSettings() {
+            const existing = document.getElementById('archivereferences-placement-dialog');
+            if (existing) return;
+            const dialog = document.createElement('dialog');
+            dialog.id = 'archivereferences-placement-dialog';
+            dialog.style.cssText = 'max-width:calc(100% - 2rem);width:26rem;box-sizing:border-box;' +
+                'background:var(--background-color-base,#fff);color:var(--color-base,#202122);' +
+                'border:1px solid var(--border-color-base,#a2a9b1);border-radius:4px;padding:1.25rem;';
+            const title = document.createElement('h2');
+            title.id = 'archivereferences-placement-title';
+            title.textContent = label('Configurações do ArquivarReferências', 'ArchiveReferences settings');
+            dialog.setAttribute('aria-labelledby', title.id);
+            const form = document.createElement('form');
+            const fieldset = document.createElement('fieldset');
+            const legend = document.createElement('legend');
+            legend.textContent = label('Localização do atalho', 'Shortcut location');
+            fieldset.append(legend);
+            for (const [value, name] of [
+                ['tools', label('Menu Ferramentas (padrão)', 'Tools menu (default)')],
+                ['tabs', label('Barra de abas', 'Page action tabs')],
+                ['both', label('Menu Ferramentas e barra de abas', 'Tools menu and page action tabs')]
+            ]) {
+                const option = document.createElement('label');
+                option.style.cssText = 'display:block;padding:.35rem 0;cursor:pointer;';
+                const input = document.createElement('input');
+                input.type = 'radio';
+                input.name = 'placement';
+                input.value = value;
+                input.checked = placement === value;
+                option.append(input, ' ' + name);
+                fieldset.append(option);
+            }
+            const note = document.createElement('p');
+            note.textContent = label('A preferência é guardada na sua conta nesta wiki.',
+                'The preference is saved to your account on this wiki.');
+            const feedback = document.createElement('p');
+            feedback.setAttribute('role', 'status');
+            const buttons = document.createElement('div');
+            buttons.style.cssText = 'display:flex;justify-content:flex-end;gap:.5rem;flex-wrap:wrap;';
+            const cancel = document.createElement('button');
+            cancel.type = 'button';
+            cancel.textContent = label('Cancelar', 'Cancel');
+            const save = document.createElement('button');
+            save.type = 'submit';
+            save.textContent = label('Guardar preferências', 'Save preferences');
+            let saving = false;
+            cancel.addEventListener('click', () => { if (!saving) dialog.close(); });
+            dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
+            dialog.addEventListener('close', () => dialog.remove());
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
+                if (saving) return;
+                const selected = form.querySelector('input[name="placement"]:checked');
+                if (!selected) return;
+                const next = shortcutPlacement(selected.value);
+                saving = true;
+                fieldset.disabled = save.disabled = cancel.disabled = true;
+                feedback.textContent = label('A guardar…', 'Saving…');
+                try {
+                    await mw.loader.using('mediawiki.api');
+                    const result = await new mw.Api().postWithToken('csrf', {
+                        action: 'options', optionname: PLACEMENT_OPTION,
+                        optionvalue: next, assert: 'user', formatversion: 2
+                    });
+                    if (!result || result.options !== 'success' || result.warnings) {
+                        throw new Error('Preference not confirmed');
+                    }
+                    placement = next;
+                    mw.user.options.set(PLACEMENT_OPTION, next);
+                    addArchiveTab();
+                    dialog.close();
+                } catch (_) {
+                    feedback.textContent = label('Não foi possível guardar a preferência. Tente novamente.',
+                        'Could not save the preference. Please try again.');
+                } finally {
+                    saving = false;
+                    fieldset.disabled = save.disabled = cancel.disabled = false;
                 }
-            );
-
-            const historyTab =
-                document.getElementById('ca-history');
-
-            const nextNode =
-                historyTab && portlet.contains(historyTab)
-                    ? historyTab
-                    : undefined;
-
-            mw.util.addPortletLink(
-                portletId,
-                url,
-                label('Arquivar referências', "Archive references"),
-                'ca-arquivar-referencias',
-                label('Abrir o código-fonte e buscar capturas no Wayback', "Open the source editor and search Wayback for captures"),
-                null,
-                nextNode
-            );
+            });
+            buttons.append(cancel, save);
+            form.append(fieldset, note, feedback, buttons);
+            dialog.append(title, form);
+            document.body.append(dialog);
+            dialog.showModal();
         }
 
         function autoStart(button) {
@@ -2281,6 +2386,7 @@
 
         jQuery(function () {
             addArchiveTab();
+            addPlacementSettings();
             install();
         });
 
