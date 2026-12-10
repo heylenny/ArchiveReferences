@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '0.0.8';
+    const VERSION = '0.0.9';
     const AUTOSTART_PARAM = 'arquivarReferencias';
 
     function label(portuguese, english) {
