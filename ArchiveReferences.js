@@ -622,8 +622,42 @@
         return date;
     }
 
+    function parseEnglishDate(value) {
+        const months = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+        const monthNumber = name => months.findIndex(m => m === name.toLowerCase() ||
+            m.slice(0, 3) === name.toLowerCase() || (m === 'september' && name.toLowerCase() === 'sept')) + 1;
+        let y, m, d, match;
+        if ((match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value))) {
+            [, y, m, d] = match;
+        } else if ((match = /^(\d{1,2}) ([A-Za-z]+) (\d{4})$/.exec(value))) {
+            d = match[1]; m = monthNumber(match[2]); y = match[3];
+        } else if ((match = /^([A-Za-z]+) (\d{1,2}), (\d{4})$/.exec(value))) {
+            m = monthNumber(match[1]); d = match[2]; y = match[3];
+        } else return null;
+        if (+y < 1000 || !+m || !+d) return null;
+        const iso = y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+        const day = new Date(iso + 'T00:00:00Z');
+        return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === iso ? iso : null;
+    }
+
+    function literalField(field) {
+        return field && field.raw.trim() === field.value && !/[<>{}\[\]|]/.test(field.raw);
+    }
+
+    function replaceLiteral(field, value) {
+        const leading = field.value ? /^\s*/.exec(field.raw)[0].length : 0;
+        return { start: field.start + leading, end: field.start + leading + field.value.length, value };
+    }
+
+    // Publication dates can have a different convention. Only normalize to
+    // ISO if it is already used for publication dates and no directive applies.
+    function englishPublicationStyle(text, frames) {
+        if (frames.some(frame => /^(?:use dmy dates|use mdy dates)$/.test(nameOf(frame.rawName)))) return null;
+        return frames.some(frame => frame.native && parameters(text, frame).some(p =>
+            p.key === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(p.value) && parseEnglishDate(p.value))) ? 'ymd' : null;
+    }
+
     // Prefer existing access/archive date conventions; YMD is the fallback.
-    // Never rewrite an editor's existing archive-date or access-date.
     function englishArchiveStyle(text, frames) {
         const styles = new Set();
         for (const frame of frames) {
@@ -774,6 +808,7 @@
         const skipped = [];
         const { frames, references } = scan;
         const dateStyle = wiki === 'enwiki' ? englishArchiveStyle(text, frames) : null;
+        const publicationStyle = wiki === 'enwiki' ? englishPublicationStyle(text, frames) : null;
         const recognized = new Map();
         for (const frame of frames) {
             const schema = frame.native || schemas.get(frame.rawName);
@@ -856,6 +891,9 @@
                 inactive: notices.get(frame.start) || [],
                 wiki,
                 dateStyle,
+                publicationStyle,
+                accessFields: params.filter(p => /^(?:access-date|accessdate)$/.test(p.key)),
+                publicationFields: params.filter(p => p.key === 'date'),
                 statusFields: params.filter(param => /^(?:url-status|url status|urlstatus|dead-url|deadurl|urlmorta|ligação inativa|ligação inactiva|datali|li)$/.test(param.key)),
                 statusKey: frame.native && wiki === 'enwiki' ? 'url-status' :
                     frame.native && wiki === 'ptwiki' && /^(?:citar (?:web|jornal|periódico|revista|livro|vídeo|episódio|relatório|mapa|tese|comunicado de imprensa)|cite (?:web|news|journal|book|magazine|report|conference|press release|video|episode|encyclopedia|thesis))$/.test(nameOf(frame.rawName)) ? 'urlmorta' : null
@@ -867,13 +905,11 @@
                     jobs.push({ ...job, existing: compact.existing, compact });
                     continue;
                 }
-                // Existing English CS1 archive: check the original without requesting
-                // another snapshot, only when the status field is missing or empty.
+                // Existing English CS1 archive: offer manual status and normalize
+                // dates without requesting another snapshot.
                 const statusFields = job.statusFields;
                 if (wiki === 'enwiki' && job.statusKey === 'url-status' && source &&
-                    date && date.value && !job.inactive.length &&
-                    (!statusFields.length || (statusFields.length === 1 &&
-                        statusFields[0].key === 'url-status' && !statusFields[0].value))) {
+                    date && date.value && !job.inactive.length) {
                     let existing;
                     try {
                         existing = wayback(archive.value.replace(/&amp;|&#0*38;|&#x0*26;/gi, '&'));
@@ -881,7 +917,9 @@
                         // Leave malformed or ambiguous archive URLs untouched.
                     }
                     if (existing && sameResource(existing.original, source.url)) {
-                        jobs.push({ ...job, existing, statusOnly: true });
+                        const checkStatus = !statusFields.length || (statusFields.length === 1 &&
+                            statusFields[0].key === 'url-status' && !statusFields[0].value);
+                        jobs.push({ ...job, existing, statusOnly: true, checkStatus });
                         continue;
                     }
                 }
@@ -1081,6 +1119,20 @@
             }
         }
 
+        if (job.wiki === 'enwiki' && job.statusKey === 'url-status') {
+            const normalize = (fields, style, requiredDate) => {
+                if (!style || fields.length !== 1 || !literalField(fields[0])) return;
+                const field = fields[0];
+                const iso = parseEnglishDate(field.value);
+                if (!iso || (requiredDate && iso !== requiredDate)) return;
+                const desired = archiveDateDisplay(iso, style);
+                if (desired !== field.value) patches.push(replaceLiteral(field, desired));
+            };
+            if (job.date && job.date.value) normalize([job.date], job.dateStyle, snapshot.date);
+            normalize(job.accessFields || [], job.dateStyle);
+            normalize(job.publicationFields || [], job.publicationStyle);
+        }
+
         if (job.statusKey && health && /^(?:live|dead)$/.test(health.state)) {
             const fields = job.statusFields || [];
             const value = job.statusKey === 'urlmorta'
@@ -1124,6 +1176,41 @@
         }
 
         return patches.concat(job.inactive || []);
+    }
+
+    function manualStatusInfo(citation) {
+        const frame = templates(citation).find(f => f.start === 0 && f.end === citation.length);
+        if (!frame) return null;
+        const schema = localSchema(nameOf(citation.slice(2, frame.pipes[0] || frame.close)), 'enwiki');
+        if (!schema) return null;
+        const params = parameters(citation, frame);
+        const urls = params.filter(p => schema.url.includes(p.key));
+        const archives = params.filter(p => schema.archive.includes(p.key));
+        const dates = params.filter(p => schema.date.includes(p.key));
+        const fields = params.filter(p => /^(?:url-status|url status|urlstatus|dead-url|deadurl|urlmorta|ligação inativa|ligação inactiva|datali|li)$/.test(p.key));
+        if (urls.length !== 1 || archives.length !== 1 || dates.length !== 1 ||
+            !literalField(urls[0]) || !literalField(archives[0]) || !literalField(dates[0]) ||
+            !dates[0].value || fields.length > 1) return null;
+        const source = sourceURL(urls[0].value);
+        let snapshot;
+        try { snapshot = wayback(archives[0].value.replace(/&amp;|&#0*38;|&#x0*26;/gi, '&')); }
+        catch (_) { return null; }
+        if (!source || !snapshot || !sameResource(snapshot.original, source.url)) return null;
+        const field = fields[0];
+        if (field && (field.rawKey !== 'url-status' || !literalField(field) ||
+            !/^(?:live|dead)?$/.test(field.value))) return null;
+        return { frame, field, value: field ? field.value : '', original: source.url + source.fragment };
+    }
+
+    function manualStatusPatch(citation, choice) {
+        const info = manualStatusInfo(citation);
+        if (!info || !/^(?:live|dead)$/.test(choice) || info.value === choice) return null;
+        if (info.field) return replaceLiteral(info.field, choice);
+        let position = info.frame.close;
+        while (position > 2 && /\s/.test(citation[position - 1])) position--;
+        const line = /\n([\t ]*)\|/.exec(citation);
+        const separator = line ? (citation.includes('\r\n') ? '\r\n' : '\n') + line[1] + '|' : ' |';
+        return { start: position, end: position, value: separator + 'url-status=' + choice };
     }
 
     function applyPatches(text, patches) {
@@ -1413,6 +1500,9 @@
             emptyTaskCounts,
             addTaskCounts,
             summaryTask,
+            parseEnglishDate,
+            manualStatusInfo,
+            manualStatusPatch,
             lookup,
             checkOriginal,
             deadNoticePatch,
@@ -1452,12 +1542,12 @@
                 return;
             }
 
-            const portletId = [
-                'p-views',
-                'p-cactions',
-                'p-tb',
-                'p-navigation'
-            ].find(id => document.getElementById(id));
+            const skin = mw.config.get('skin') || mw.config.get('wgSkin');
+            // Vector 2022: use only its native pinnable/collapsible Tools menu.
+            const portletId = (skin === 'vector-2022'
+                ? ['p-tb']
+                : ['p-views', 'p-cactions', 'p-tb', 'p-navigation']
+            ).find(id => document.getElementById(id));
 
             const portlet = document.getElementById(portletId);
 
@@ -1626,6 +1716,56 @@
                 dialogSnippet = snippet;
             });
 
+            function commitDraft(before, after, runCounts) {
+                const summaryField =
+                    document.getElementById('wpSummary');
+
+                const summaryBefore =
+                    summaryField && summaryField.value;
+
+                const countBefore = taskCounts;
+                const automaticBefore = automaticSummary;
+
+                write(after);
+
+                taskCounts = addTaskCounts(taskCounts, runCounts);
+
+                let summaryAfter;
+
+                if (summaryField) {
+                    const updated = editSummary(
+                        summaryField.value,
+                        automaticSummary,
+                        taskCounts
+                    );
+
+                    summaryField.value = updated.value;
+                    automaticSummary = updated.snippet;
+                    summaryAfter = updated.value;
+
+                    summaryField.dispatchEvent(
+                        new Event('input', {
+                            bubbles: true
+                        })
+                    );
+
+                    summaryField.dispatchEvent(
+                        new Event('change', {
+                            bubbles: true
+                        })
+                    );
+                }
+
+                last = {
+                    before,
+                    after,
+                    summaryBefore,
+                    summaryAfter,
+                    countBefore,
+                    automaticBefore
+                };
+            }
+
             function report(title, message, url, linkText) {
                 const item = document.createElement('li');
 
@@ -1726,6 +1866,77 @@
                 item.append(controls);
             }
 
+            function addManualStatus(row, info, session) {
+                const controls = document.createElement('div');
+                controls.className = 'archive-references-manual-status';
+                const original = document.createElement('a');
+                original.href = info.original;
+                original.target = '_blank';
+                original.rel = 'noopener noreferrer';
+                original.textContent = label('Abrir original', 'Open original');
+                const select = document.createElement('select');
+                select.setAttribute('aria-label', label('Estado da ligação original', 'Original URL status'));
+                for (const [value, title] of [
+                    ['', label('Não verificado (padrão: inativa)', 'Unverified (default: dead)')],
+                    ['live', label('Ativa (live)', 'Live')],
+                    ['dead', label('Inativa (dead)', 'Dead')]
+                ]) {
+                    const option = document.createElement('option');
+                    option.value = value;
+                    option.textContent = title;
+                    if (!value) option.disabled = true;
+                    select.append(option);
+                }
+                select.value = info.value;
+                let selected = info.value;
+                const feedback = document.createElement('span');
+                select.addEventListener('change', () => {
+                    const choice = select.value;
+                    if (running || read() !== session.draft ||
+                        session.draft.slice(row.start, row.end) !== row.citation ||
+                        (session.committed && (!last || last.after !== session.draft))) {
+                        select.value = selected;
+                        feedback.textContent = label(' O texto mudou; execute o script novamente.', ' The draft changed; run the script again.');
+                        return;
+                    }
+                    const patch = manualStatusPatch(row.citation, choice);
+                    if (!patch) { select.value = selected; return; }
+                    const replacement = applyPatches(row.citation, [patch]);
+                    const before = session.draft;
+                    const after = before.slice(0, row.start) + replacement + before.slice(row.end);
+                    const delta = replacement.length - row.citation.length;
+                    const extra = emptyTaskCounts();
+                    if (!row.counted) extra.updated = 1;
+                    if (!session.committed) {
+                        commitDraft(before, after, extra);
+                        session.committed = true;
+                    } else {
+                        const previous = last;
+                        commitDraft(before, after, extra);
+                        last = { ...last, before: previous.before, summaryBefore: previous.summaryBefore,
+                            countBefore: previous.countBefore, automaticBefore: previous.automaticBefore };
+                    }
+                    row.counted = true;
+                    for (const other of session.rows) {
+                        if (other !== row && other.start >= row.end) {
+                            other.start += delta;
+                            other.end += delta;
+                        }
+                    }
+                    row.citation = replacement;
+                    row.end += delta;
+                    session.draft = after;
+                    selected = choice;
+                    const old = row.item.querySelector('.archive-references-review');
+                    if (old) old.remove();
+                    addReview(row.item, [{ main: true, start: row.start, before: row.baseline, after: replacement }], after);
+                    feedback.textContent = ' |url-status=' + choice;
+                    undo.hidden = false;
+                });
+                controls.append(original, ' — ', select, feedback);
+                row.item.append(controls);
+            }
+
             cancel.addEventListener('click', () => {
                 if (controller) controller.abort();
             });
@@ -1774,7 +1985,7 @@
 
                 last = null;
                 undo.hidden = true;
-                list.querySelectorAll('.archive-references-review').forEach(controls => controls.remove());
+                list.querySelectorAll('.archive-references-review, .archive-references-manual-status').forEach(controls => controls.remove());
 
                 status.textContent =
                     label('Arquivamento desfeito no editor.', "Archiving undone in the editor.");
@@ -1798,6 +2009,7 @@
                 const before = read();
                 const changes = [];
                 const reviews = [];
+                const manualRows = [];
                 const cache = new Map();
                 const healthCache = new Map();
 
@@ -1875,7 +2087,7 @@
 
                             consecutiveErrors = 0;
                             let health;
-                            if (!job.relabel && !job.compact && job.source && (wiki === 'ptwiki' || wiki === 'enwiki')) {
+                            if (!job.relabel && !job.compact && (!job.statusOnly || job.checkStatus) && job.source && (wiki === 'ptwiki' || wiki === 'enwiki')) {
                                 if (!healthCache.has(job.source.url)) {
                                     const citationBase = '/api/rest_v1/data/citation/mediawiki/';
                                     healthCache.set(job.source.url, await checkOriginal(job.source.url, controller.signal, fetch, citationBase));
@@ -1935,7 +2147,7 @@
                                         : job.relabel
                                         ? label('Texto do arquivo corrigido: ', 'Archive link label corrected: ')
                                         : job.statusOnly
-                                        ? (patches.length ? label('Estado da URL atualizado; captura preservada: ', 'URL status updated; capture preserved: ') : label('Captura preservada; nenhuma alteração: ', 'Capture preserved; no change: '))
+                                        ? (patches.length ? label('Referência atualizada; captura preservada: ', 'Citation updated; capture preserved: ') : label('Captura preservada; nenhuma alteração: ', 'Capture preserved; no change: '))
                                         : job.existing
                                         ? (job.date && job.date.value
                                             ? label('Arquivo confirmado: ', "Archive confirmed: ")
@@ -1950,6 +2162,12 @@
                             if (health) item.append(document.createTextNode(' — ' + healthLabel(health)));
                             if (patches.length) {
                                 reviews.push({ item, ranges: reviewRanges(before, job) });
+                            }
+                            if (wiki === 'enwiki' && job.statusKey === 'url-status' && job.frame &&
+                                (!job.hasDeadNotice || job.inactive.length)) {
+                                manualRows.push({ item, start: job.frame.start, end: job.frame.end,
+                                    baseline: before.slice(job.frame.start, job.frame.end),
+                                    counted: Boolean(patches.length) });
                             }
                         } catch (error) {
                             if (controller.signal.aborted) {
@@ -2003,53 +2221,7 @@
                             changes
                         );
 
-                        const summaryField =
-                            document.getElementById('wpSummary');
-
-                        const summaryBefore =
-                            summaryField && summaryField.value;
-
-                        const countBefore = taskCounts;
-                        const automaticBefore = automaticSummary;
-
-                        write(after);
-
-                        taskCounts = addTaskCounts(taskCounts, runCounts);
-
-                        let summaryAfter;
-
-                        if (summaryField) {
-                            const updated = editSummary(
-                                summaryField.value,
-                                automaticSummary,
-                                taskCounts
-                            );
-
-                            summaryField.value = updated.value;
-                            automaticSummary = updated.snippet;
-                            summaryAfter = updated.value;
-
-                            summaryField.dispatchEvent(
-                                new Event('input', {
-                                    bubbles: true
-                                })
-                            );
-
-                            summaryField.dispatchEvent(
-                                new Event('change', {
-                                    bubbles: true
-                                })
-                            );
-                        }
-
-                        last = {
-                            before,
-                            after,
-                            summaryBefore,
-                            summaryAfter,
-                            countBefore,
-                            automaticBefore
-                        };
+                        commitDraft(before, after, runCounts);
 
                         const positions = reviewPositions(reviews, changes);
                         for (const { item, ranges } of reviews) {
@@ -2060,6 +2232,23 @@
                                 after: after.slice(positions.get(start), positions.get(end))
                             }));
                             addReview(item, passages, after);
+                        }
+                    }
+
+                    if (manualRows.length) {
+                        const applied = read();
+                        const offsets = reviewPositions(manualRows.map(row => ({
+                            ranges: [{ start: row.start, end: row.end }]
+                        })), changes);
+                        const session = { draft: applied, committed: Boolean(changes.length), rows: [] };
+                        for (const row of manualRows) {
+                            row.start = offsets.get(row.start);
+                            row.end = offsets.get(row.end);
+                            row.citation = applied.slice(row.start, row.end);
+                            const info = manualStatusInfo(row.citation);
+                            if (!info) continue;
+                            session.rows.push(row);
+                            addManualStatus(row, info, session);
                         }
                     }
 
