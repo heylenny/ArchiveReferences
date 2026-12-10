@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 
 const dryRun = process.argv.includes('--dry-run');
+const checkOnly = process.argv.includes('--check');
+const render = process.argv.find(arg => arg.startsWith('--render='))?.slice(9);
 const english = await readFile('CHANGELOG.md', 'utf8');
 const portuguese = await readFile('docs/CHANGELOG.pt.wiki', 'utf8');
 
@@ -25,6 +27,20 @@ const pages = [
 const versions = pages.map(page => [...page.text.matchAll(/^== <span id="(\d+\.\d+\.\d+)"/gm)].map(match => match[1]));
 if (!versions[0].length || JSON.stringify(versions[0]) !== JSON.stringify(versions[1])) {
     throw Error('Update both language files with the same release headings before publishing.');
+}
+
+if (checkOnly || render !== undefined) {
+    if (checkOnly) {
+        const script = await readFile('ArchiveReferences.js', 'utf8');
+        const version = script.match(/^\s*const VERSION = '(\d+\.\d+\.\d+)';$/m)?.[1];
+        if (version !== versions[0].at(-1)) throw Error('Script version does not match changelogs.');
+        console.log('Changelogs match script v' + version + ': ' + versions[0].length + ' versions.');
+    }
+    if (render !== undefined) {
+        if (!['en', 'pt'].includes(render)) throw Error('Use --render=en or --render=pt');
+        console.log(pages[render === 'en' ? 0 : 1].text.trimEnd());
+    }
+    process.exit(0);
 }
 
 async function api(host, params, write = false) {

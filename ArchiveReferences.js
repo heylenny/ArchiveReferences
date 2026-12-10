@@ -1318,7 +1318,7 @@
         if (counts.tagged) tasks.push(pt
             ? 'marcando ' + counts.tagged + (counts.tagged === 1 ? ' ligação como inativa' : ' ligações como inativas')
             : 'marking ' + counts.tagged + (counts.tagged === 1 ? ' link as dead' : ' links as dead'));
-        if (pt && counts.compacted) tasks.push('a converter ' + refs(counts.compacted) + ' para wayb');
+        if (pt && counts.compacted) tasks.push('convertendo ' + refs(counts.compacted) + ' para wayb');
         if (counts.updated) tasks.push((pt ? 'atualizando ' : 'updating ') + refs(counts.updated) +
             (pt ? (counts.updated === 1 ? ' já arquivada' : ' já arquivadas') :
                 (counts.updated === 1 ? ' already archived' : ' already archived')));

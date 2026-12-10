@@ -1,4 +1,4 @@
-Histórico de versões do [[Usuário:Heylenny/ArquivarReferências|ArquivarReferências]]. As notas de versão são mantidas no [https://github.com/heylenny/ArquivarReferencias/blob/main/docs/CHANGELOG.pt.wiki GitHub] e publicadas automaticamente nesta página.
+Histórico de versões do [[Usuário:Heylenny/ArquivarReferências|ArquivarReferências]]. As notas de versão são mantidas no [https://github.com/heylenny/ArchiveReferences/blob/main/docs/CHANGELOG.pt.wiki GitHub] e atualmente sincronizadas manualmente nesta página.
 
 As datas indicam a primeira revisão pública de cada versão, em UTC. O histórico das quatro primeiras versões foi reconstituído a partir das revisões públicas do código. Originalmente identificadas como 1.0.0 a 1.0.3, elas aparecem aqui como 0.0.0 a 0.0.3, conforme a numeração adotada na versão 0.0.4.
 
@@ -18,8 +18,7 @@ As datas indicam a primeira revisão pública de cada versão, em UTC. O histór
 * '''Atalho no artigo''': acrescenta «Arquivar referências» à barra de abas ou ao menu disponível. Um clique abre o código-fonte e inicia a consulta às capturas.
 * '''Início da busca''': o início automático ocorre apenas ao abrir o editor pelo atalho. Ao entrar normalmente em «Editar código-fonte», a busca continua dependendo do botão no painel.
 * '''Documentação e nome''': instruções de instalação e uso revisadas; posteriormente, o cabeçalho passa a apontar para a página de documentação. As ligações são ajustadas após as renomeações da página do script.
-* '''Resumo de edição''': padronização da identificação como <code><nowiki>Arquivando X referências com o [User:Heylenny/ArquivarReferências|script]] #ArquivarReferências
-</nowiki></code>.
+* '''Resumo de edição''': padronização da identificação como <code><nowiki>Arquivando X referências com o [[User:Heylenny/ArquivarReferências|script]] #ArquivarReferências</nowiki></code>.
 
 == <span id="0.0.3"></span>0.0.3 – 27/11/2026 ==
 * '''Parâmetro wayb''': referências com <code>wayb</code> preenchido passam a ser preservadas, evitando acrescentar endereço e data de arquivo redundantes. Valores dinâmicos também são mantidos; campos vazios ou contendo apenas comentários continuam permitindo a busca.
@@ -34,7 +33,7 @@ As datas indicam a primeira revisão pública de cada versão, em UTC. O histór
 * '''Painel na Wikipédia em inglês''': o atalho «Archive references» abre o editor de código-fonte clássico, onde o usuário pode acompanhar a busca, expandir os resultados e conferir as capturas antes de publicar. A escolha vale apenas para a edição aberta pelo atalho.
 * '''Resumo de edição''': acrescenta a versão do script entre parênteses, após a hashtag. Na Wikipédia em português, usa <code>#ArquivarReferências</code> e liga à documentação local. Na Wikipédia em inglês, usa <code>#ArchiveReferences</code> e liga ao script no Meta-Wiki. O preenchimento do resumo também foi adaptado à janela de publicação do editor de código-fonte de 2017.
 * '''Parâmetros da <code><nowiki>{{Citação em bloco}}</nowiki></code>''': na Wikipédia em português, novas capturas usam <code>wayb</code> em vez de <code>arquivourl</code> e <code>arquivodata</code>; nas demais wikis, seguem o anterior.
-* '''Distribuição pelo Meta-Wiki''': a versão em português e inglês fica disponível em [[m:User:Heylenny/ArchiveReferences.js]]. O [https://github.com/heylenny/ArquivarReferencias repositório no GitHub] reúne o código e o histórico de desenvolvimento.
+* '''Distribuição pelo Meta-Wiki''': a versão em português e inglês fica disponível em [[m:User:Heylenny/ArchiveReferences.js]]. O [https://github.com/heylenny/ArchiveReferences repositório no GitHub] reúne o código e o histórico de desenvolvimento.
 
 == <span id="0.0.6"></span>0.0.6 – 03/12/2026 ==
 * '''Campos locais de citação.''' O script consulta o TemplateData da wiki para identificar a URL da fonte e os campos de arquivo. Reconhece nomes alternativos de parâmetros e redirecionamentos de predefinições. Na Wikipédia em espanhol, preenche <code>urlarchivo</code> e <code>fechaarchivo</code> em <code><nowiki>{{Cita web}}</nowiki></code>.
@@ -44,6 +43,21 @@ As datas indicam a primeira revisão pública de cada versão, em UTC. O histór
 == <span id="0.0.7"></span>0.0.7 – 05/12/2026 ==
 * '''Ir para a referência''' seleciona a citação atualizada no editor de código-fonte.
 * '''Ver alteração''' mostra o wikitexto da citação antes e depois do arquivamento.
+
+== <span id="0.0.8"></span>0.0.8 – 08/12/2026 ==
+* '''Solicitação de captura''': quando não encontra uma captura existente, oferece uma ligação para solicitar manualmente uma nova captura pelo Save Page Now do Wayback Machine, exceto quando a URL original está comprovadamente inativa. O script não solicita capturas nem publica edições automaticamente.
+* '''Padronização dos rótulos''': utiliza «Cópia arquivada em 20 de fevereiro de 2026» na Wikipédia em português e «Archived from the original on 2026-02-20» na Wikipédia em inglês, respeitando as convenções de datas do artigo. Atualiza rótulos antigos com a data da captura existente, preservando seu endereço. Nas demais wikis, mantém o comportamento anterior.
+* '''Detecção de ligações inativas''': verifica a disponibilidade das ligações originais nas Wikipédias em português e inglês e preenche os parâmetros correspondentes quando a resposta HTTP é conclusiva. Quando não existe captura e a URL retorna HTTP 404 ou 410, acrescenta o aviso local de ligação inativa, quando aplicável, em vez de oferecer uma nova captura.
+* '''Referências já arquivadas''': na Wikipédia em inglês, verifica o estado das ligações originais de referências arquivadas cujo parâmetro <code>url-status</code> esteja ausente ou vazio, sem consultar outra captura nem alterar os endereços e datas existentes.
+* '''Preservação e segurança''': evita avisos duplicados, preserva parâmetros preenchidos pelos editores e sinaliza resultados inconclusivos, incluindo erros do Citoid e pedidos bloqueados, para revisão manual.
+
+== <span id="0.0.9"></span>0.0.9 – 10/12/2026 ==
+* '''Compactação de referências''': na Wikipédia em português, substitui parâmetros equivalentes de endereço e data de arquivamento por um único <code>wayb</code> nas predefinições compatíveis, sem solicitar outra captura. Exige correspondência exata da URL original e da data com a captura; preserva arquivos de outros serviços, parâmetros ambíguos, comentários e estados preenchidos pelos editores.
+* '''Economia de bytes''': informa a quantidade de referências convertidas e a redução do tamanho do código-fonte em bytes UTF-8, mantendo as opções de revisão e de desfazer.
+* '''Resumos de edição''': gera resumos específicos para as operações realizadas, distinguindo novos arquivamentos, avisos de ligações inativas, conversões para <code>wayb</code> (apenas na Wikipédia em português) e atualizações de referências já arquivadas. Inclui apenas contagens não nulas, usa singular e plural e mantém a ligação, a hashtag e a versão do script. Atualiza as contagens acumuladas em novas execuções e ao desfazer. Na Wikipédia em inglês, utiliza uma ligação interna para a documentação local; nas demais wikis, exceto a Wikipédia em português, mantém a ligação ao Meta-Wiki.
+* '''Localização do atalho''': no Vector 2022, apresenta o atalho por padrão no menu Ferramentas. Nas configurações do script, sempre acessíveis pelo menu Ferramentas, o usuário pode optar pelas abas do artigo ou por ambos os locais. A preferência é guardada na conta do usuário na wiki correspondente e aplicada sem recarregar a página. Respeita as preferências de fixação e recolhimento do tema e mantém a localização anterior nos demais temas.
+* '''Estado manual das ligações''': na Wikipédia em inglês, permite abrir a ligação original e selecionar manualmente seu estado como ativo ou inativo nas citações CS1 elegíveis com captura correspondente, incluindo referências já arquivadas. Preenche ou atualiza <code>url-status</code> apenas mediante seleção manual ou verificação conclusiva, preservando estados especiais e parâmetros ambíguos. As alterações manuais integram o rascunho, o resumo e a opção de desfazer.
+* '''Normalização de datas''': na Wikipédia em inglês, normaliza datas completas e inequívocas de acesso e arquivamento nas citações processadas conforme as convenções do artigo. Na ausência de uma convenção definida, utiliza ISO (AAAA-MM-DD). Normaliza datas completas de publicação para ISO quando esse formato já é utilizado e não existem diretivas de formatação aplicáveis. Preserva datas de arquivo conflitantes, datas parciais ou ambíguas e comentários. Não altera esse comportamento na Wikipédia em português nem nas demais wikis.
 
 [[Categoria:!Subpáginas de Heylenny]]
 <!-- Original revision: https://pt.wikipedia.org/w/index.php?oldid=73583946 -->

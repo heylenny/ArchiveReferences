@@ -1,12 +1,5 @@
 name: Publish wiki changelogs
 on:
-  push:
-    branches: [main]
-    paths:
-      - CHANGELOG.md
-      - docs/CHANGELOG.pt.wiki
-      - scripts/publish-changelog.mjs
-      - .github/workflows/changelog.yml
   workflow_dispatch:
 
 permissions:

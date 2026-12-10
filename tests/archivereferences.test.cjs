@@ -1,0 +1,46 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const ar = require('../ArchiveReferences.js');
+
+test('edit summary links to the local documentation on enwiki and ptwiki', () => {
+    assert.equal(ar.editSummary('', '', 17, 'enwiki').value,
+        'Archiving 17 references with the [[User:Heylenny/ArchiveReferences|script]] #ArchiveReferences (v0.0.9)');
+    assert.match(ar.editSummary('', '', 1, 'ptwiki').value, /\[\[User:Heylenny\/ArquivarReferências\|script\]\]/);
+    assert.match(ar.editSummary('', '', 1, 'eswiki').value, /\[\[m:User:Heylenny\/ArchiveReferences\|script\]\]/);
+});
+
+test('task summaries preserve user text and replace the previous snippet', () => {
+    const first = ar.editSummary('Revisão', '', { archived: 1, compacted: 2 }, 'ptwiki');
+    assert.match(first.value, /^Revisão; Arquivando 1 referência e convertendo 2 referências para wayb/);
+    const second = ar.editSummary(first.value, first.snippet, { archived: 2 }, 'ptwiki');
+    assert.equal(second.value, 'Revisão; ' + second.snippet);
+    assert.equal(ar.editSummary(second.value, second.snippet, 0, 'ptwiki').value, 'Revisão');
+});
+
+test('recognizes valid ISO, DMY and MDY dates and rejects impossible dates', () => {
+    for (const date of ['2023-11-15', '15 November 2023', 'November 15, 2023']) {
+        assert.equal(ar.parseEnglishDate(date), '2023-11-15');
+    }
+    assert.equal(ar.parseEnglishDate('2024-02-29'), '2024-02-29');
+    for (const date of ['2023-02-29', 'November 2023', '15/11/2023']) {
+        assert.equal(ar.parseEnglishDate(date), null);
+    }
+});
+
+test('Vector 2022 shortcut placement and legacy fallback', () => {
+    const all = () => true;
+    assert.equal(ar.shortcutPlacement('invalid'), 'tools');
+    assert.deepEqual(ar.shortcutPortlets('vector-2022', 'both', all), ['p-views', 'p-tb']);
+    assert.deepEqual(ar.shortcutPortlets('vector-2022', 'tools', all), ['p-tb']);
+    assert.deepEqual(ar.shortcutPortlets('vector-2022', 'tabs', all), ['p-views']);
+    assert.deepEqual(ar.shortcutPortlets('monobook', 'both', all), ['p-views']);
+    assert.deepEqual(ar.shortcutPortlets('vector-2022', 'tools', p => p === 'p-views'), ['p-views']);
+});
+
+test('manual status preserves special statuses', () => {
+    const citation = '{{cite web|url=https://example.org/a|archive-url=https://web.archive.org/web/20231115000000/https://example.org/a|archive-date=2023-11-15|url-status=live}}';
+    const patch = ar.manualStatusPatch(citation, 'dead');
+    assert.ok(patch);
+    assert.equal(ar.applyPatches(citation, [patch]), citation.replace('url-status=live', 'url-status=dead'));
+    assert.equal(ar.manualStatusPatch(citation.replace('url-status=live', 'url-status=usurped'), 'dead'), null);
+});

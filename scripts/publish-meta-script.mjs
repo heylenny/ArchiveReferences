@@ -33,7 +33,7 @@ if (revision.slots.main.content.trimEnd() === text.trimEnd()) {
 } else {
     const result = await api({ action: 'edit', title, text, assert: 'user', nocreate: '1',
         baserevid: String(revision.revid), maxlag: '5', token: data.query.tokens.csrftoken,
-        summary: 'Publish v' + version + ' from https://github.com/heylenny/ArquivarReferencias/commit/' + commit }, true);
+        summary: 'Publish v' + version + ' from https://github.com/heylenny/ArchiveReferences/commit/' + commit }, true);
     if (result.edit?.result !== 'Success') throw Error('Publication failed');
     console.log('Published revision', result.edit.newrevid);
 }

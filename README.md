@@ -6,13 +6,23 @@ A Wikipedia user script that helps editors add Wayback Machine archive links and
 
 ## Installation and usage
 
-See the [Portuguese Wikipedia user guide](https://pt.wikipedia.org/wiki/Usuário:Heylenny/ArquivarReferências) for installation instructions and examples.
+See the user guides for installation instructions and examples:
+
+- [Portuguese Wikipedia — ArquivarReferências](https://pt.wikipedia.org/wiki/Usuário:Heylenny/ArquivarReferências)
+- [English Wikipedia — ArchiveReferences](https://en.wikipedia.org/wiki/User:Heylenny/ArchiveReferences)
+- [Meta-Wiki — ArchiveReferences](https://meta.wikimedia.org/wiki/User:Heylenny/ArchiveReferences)
+
+The script prepares changes for review in the source editor; it does not publish article edits or request Wayback captures automatically. In Vector 2022, the shortcut is in Tools by default; settings let editors choose the page tabs or both. On Portuguese Wikipedia, compatible existing Wayback citations can be compacted to `wayb`. On English Wikipedia, processed citations can have their dates normalized and eligible archived citations offer manual URL status selection.
 
 ## Source and history
 
 [ArchiveReferences.js](ArchiveReferences.js) was imported from [Portuguese Wikipedia revision 73567429](https://pt.wikipedia.org/w/index.php?oldid=73567429), version 0.0.4. See the [original revision history and contributors](https://pt.wikipedia.org/w/index.php?curid=8027493&action=history).
 
-Updates on Wikipedia and GitHub are currently synchronized manually.
+Updates on Wikimedia and GitHub are currently synchronized manually. The publishing workflows are retained for explicit invocation only; ordinary commits do not publish to Wikimedia. See [manual synchronization instructions](docs/SYNC.md).
+
+Release history: [English](CHANGELOG.md) · [Portuguese](docs/CHANGELOG.pt.wiki).
+
+Run `node --test tests/archivereferences.test.cjs` and `node scripts/publish-changelog.mjs --check` for offline validation.
 
 ## Development
 
