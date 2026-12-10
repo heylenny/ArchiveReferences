@@ -1327,7 +1327,7 @@
             tasks.slice(0, -1).join(', ') + (pt ? ' e ' : ' and ') + tasks[tasks.length - 1];
         return joined[0].toUpperCase() + joined.slice(1) +
             (pt ? ' com o [[User:Heylenny/ArquivarReferências|script]] #ArquivarReferências' :
-                ' with the [[m:User:Heylenny/ArchiveReferences|script]] #ArchiveReferences') +
+                ' with the [[' + (wiki === 'enwiki' ? '' : 'm:') + 'User:Heylenny/ArchiveReferences|script]] #ArchiveReferences') +
             ' (v' + VERSION + ')';
     }
 
