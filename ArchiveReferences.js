@@ -1,7 +1,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '0.0.8';
+    const VERSION = '0.0.9';
     const AUTOSTART_PARAM = 'arquivarReferencias';
 
     function label(portuguese, english) {
@@ -26,7 +26,8 @@
         'archive-date',
         'archivedate',
         'arquivo-data',
-        'data-arquivo'
+        'data-arquivo',
+        'dataarquivo'
     ];
 
     const CITATIONS = /^(?:citar (?:web|jornal|periódico|revista|livro|vídeo|episódio|relatório|mapa|tese|comunicado de imprensa)|cite (?:web|news|journal|book|magazine|report|conference|press release|video|episode|encyclopedia|thesis)|citation|citação)$/i;
@@ -455,7 +456,7 @@
         if (!name || /[{}#]/.test(name) || /^(?:safe)?subst\s*:/i.test(name)) return null;
         const sources = new Map();
         const main = [];
-        const archiveFields = ['wayb', 'fechaarchivo'].concat(ARCHIVE_KEYS, DATE_KEYS);
+        const archiveFields = ['wayb', 'wayback', 'fechaarchivo'].concat(ARCHIVE_KEYS, DATE_KEYS);
         const localArchiveFields = schema ? schema.archive.concat(schema.date, Array.isArray(schema.wayb) ? schema.wayb : []) : [];
         let position = 0;
         for (let i = 0; i < frame.pipes.length; i++) {
@@ -804,7 +805,7 @@
             const field = param => schema.legacy ? param.key : param.rawKey;
             const urls = params.filter(param => schema.url.includes(field(param)));
             const archives = params.filter(param => schema.archive.includes(field(param)));
-            const wayb = params.filter(param => param.key === 'wayb');
+            const wayb = params.filter(param => param.key === 'wayb' || (wiki === 'ptwiki' && param.key === 'wayback'));
             const dates = params.filter(param => schema.date.includes(field(param)));
             const titleField = params.find(param => schema.title.includes(field(param)));
             const title = (titleField && titleField.value) || (urls[0] && urls[0].value) || frame.rawName;
@@ -861,6 +862,11 @@
             };
 
             if (archive && archive.value) {
+                const compact = compactWayback(text, job, urls[0]);
+                if (compact) {
+                    jobs.push({ ...job, existing: compact.existing, compact });
+                    continue;
+                }
                 // Existing English CS1 archive: check the original without requesting
                 // another snapshot, only when the status field is missing or empty.
                 const statusFields = job.statusFields;
@@ -933,7 +939,7 @@
         }
         // Keep notices scoped to the source, and never add a second ambiguous notice.
         for (const job of jobs) {
-            if (job.relabel) continue;
+            if (job.relabel || job.compact) continue;
             const at = job.frame ? job.frame.end : job.appendAt;
             const ref = references.find(range => at > range.start && at <= range.end);
             const adjacent = frames.find(frame => isDeadNotice(frame) && frame.start >= at &&
@@ -946,7 +952,7 @@
                 job.inactive = [{ start: adjacent.start, end: adjacent.end, value: '', rank: 2 }];
             }
         }
-        jobs.sort((a, b) => Number(Boolean(b.relabel)) - Number(Boolean(a.relabel)) ||
+        jobs.sort((a, b) => Number(Boolean(b.relabel || b.compact)) - Number(Boolean(a.relabel || a.compact)) ||
             (a.frame ? a.frame.start : a.appendAt) - (b.frame ? b.frame.start : b.appendAt));
         return { jobs, skipped };
     }
@@ -966,6 +972,66 @@
         return [{ start: at, end: at, value: ' ' + value }];
     }
 
+    // Portuguese CS1 reconstructs its archive URL using the literal source URL.
+    // Never substitute a different scheme, query, fragment, path or replay mode.
+    function matchingArchiveDate(value, iso) {
+        const [year, month, day] = iso.split('-').map(Number);
+        if (value === iso) return true;
+        const numeric = /^(\d{1,2})([-/])(\d{1,2})\2(\d{4})$/.exec(value);
+        if (numeric) return +numeric[1] === day && +numeric[3] === month && +numeric[4] === year;
+        const months = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+            'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+        const long = /^(\d{1,2})\s+de\s+([a-zç]+)\s+de\s+(\d{4})$/i.exec(value);
+        return Boolean(long && +long[1] === day && months.indexOf(long[2].toLowerCase()) + 1 === month && +long[3] === year);
+    }
+
+    function utf8Bytes(value) {
+        return encodeURIComponent(value).replace(/%[0-9A-F]{2}/gi, 'x').length;
+    }
+
+    function compactWayback(text, job, urlField) {
+        if (job.wiki !== 'ptwiki' || !job.schema.wayb || !job.frame.native ||
+            !job.archive || !job.archive.value || !job.date || !job.date.value || !urlField || !job.source) return null;
+        // Stay within known, literal, comment-free parameters. Preserve any existing
+        // notice for its normal verification path rather than claiming it was verified.
+        if (job.inactive.length) return null;
+        const fields = [job.archive, job.date].concat(job.wayb ? [job.wayb] : []);
+        function segment(field) {
+            const pipe = job.frame.pipes.filter(at => at < field.start).pop();
+            if (pipe === undefined) return null;
+            const raw = text.slice(pipe + 1, field.end);
+            if (/[<>{}\[\]]/.test(raw)) return null;
+            const eq = raw.indexOf('=');
+            if (eq < 0 || raw.slice(0, eq).trim() !== field.rawKey || raw.slice(eq + 1).trim() !== field.value) return null;
+            return { pipe, raw, end: field.end };
+        }
+        if (!segment(urlField) || !fields.every(segment)) return null;
+        if (job.wayb && job.wayb.value) return null;
+        const match = /^https?:\/\/web\.archive\.org\/web\/(\d{14})\/(https?:\/\/[^\s{}<>\[\]|]+)$/.exec(job.archive.value);
+        if (!match || match[2] !== urlField.value) return null;
+        let existing;
+        try { existing = wayback(job.archive.value); } catch (_) { return null; }
+        if (!existing || !matchingArchiveDate(job.date.value, existing.date)) return null;
+        const archive = segment(job.archive);
+        const spacing = /^(\s*)[^=]*?(\s*)=(\s*)/.exec(archive.raw);
+        const tail = /\s*$/.exec(archive.raw)[0];
+        const replacement = '|' + spacing[1] + 'wayb' + spacing[2] + '=' + spacing[3] + existing.timestamp + tail;
+        const patches = [{ start: archive.pipe, end: archive.end, value: replacement }];
+        for (const field of [job.date].concat(job.wayb ? [job.wayb] : [])) {
+            const part = segment(field);
+            // Keep the whitespace immediately before the next pipe or closing braces.
+            // The preceding parameter already supplies the separator for this one.
+            patches.push({ start: part.pipe, end: part.end, value: '' });
+        }
+        let bytesSaved;
+        try {
+            bytesSaved = patches.reduce((sum, patch) =>
+                sum + utf8Bytes(text.slice(patch.start, patch.end)) - utf8Bytes(patch.value), 0);
+        } catch (_) { return null; }
+        if (bytesSaved <= 0) return null;
+        return { existing, patches, bytesSaved };
+    }
+
     function knownDead(job) {
         return job.hasDeadNotice || (job.statusFields || []).some(field =>
             /^(?:dead|unfit|usurped|yes|sim|true|1)$/i.test(field.value));
@@ -976,6 +1042,7 @@
             return health && health.state === 'dead' ? deadNoticePatch(job) : [];
         }
         if (job.relabel) return [job.relabel];
+        if (job.compact) return job.compact.patches;
         if (job.appendAt !== undefined) return [fallbackPatch(job, snapshot)].concat(job.inactive || []);
 
         const patches = [];
@@ -1704,6 +1771,8 @@
                 let changed = 0;
                 let missing = 0;
                 let tagged = 0;
+                let compacted = 0;
+                let savedBytes = 0;
                 let errors = 0;
                 let consecutiveErrors = 0;
                 let done = 0;
@@ -1772,7 +1841,7 @@
 
                             consecutiveErrors = 0;
                             let health;
-                            if (!job.relabel && job.source && (wiki === 'ptwiki' || wiki === 'enwiki')) {
+                            if (!job.relabel && !job.compact && job.source && (wiki === 'ptwiki' || wiki === 'enwiki')) {
                                 if (!healthCache.has(job.source.url)) {
                                     const citationBase = '/api/rest_v1/data/citation/mediawiki/';
                                     healthCache.set(job.source.url, await checkOriginal(job.source.url, controller.signal, fetch, citationBase));
@@ -1815,11 +1884,17 @@
                             changes.push(...patches);
 
                             if (patches.length) changed++;
+                            if (job.compact && patches.length) {
+                                compacted++;
+                                savedBytes += job.compact.bytesSaved;
+                            }
 
                             const item = report(
                                 job.title,
                                 (
-                                    job.relabel
+                                    job.compact
+                                        ? label('Convertido para wayb; ', 'Converted to wayb; ') + job.compact.bytesSaved + label(' bytes economizados; ', ' bytes saved; ')
+                                        : job.relabel
                                         ? label('Texto do arquivo corrigido: ', 'Archive link label corrected: ')
                                         : job.statusOnly
                                         ? (patches.length ? label('Estado da URL atualizado; captura preservada: ', 'URL status updated; capture preserved: ') : label('Captura preservada; nenhuma alteração: ', 'Capture preserved; no change: '))
@@ -1956,6 +2031,7 @@
                         missing +
                         label(' sem captura; ', " without captures; ") +
                         tagged + label(' marcada(s) como inativa(s); ', ' tagged as dead; ') +
+                        (compacted ? compacted + label(' convertida(s) para wayb; ', ' converted to wayb; ') + savedBytes + label(' bytes economizados; ', ' bytes saved; ') : '') +
                         errors +
                         label(' falha(s).', " failure(s).") +
                         (stopped ? label(' Consulta interrompida.', " Search stopped.") : '') +
