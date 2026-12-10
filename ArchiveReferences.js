@@ -1328,7 +1328,7 @@
         return joined[0].toUpperCase() + joined.slice(1) +
             (pt ? ' com o [[User:Heylenny/ArquivarReferências|script]] #ArquivarReferências' :
                 ' with the [[' + (wiki === 'enwiki' ? '' : 'm:') + 'User:Heylenny/ArchiveReferences|script]] #ArchiveReferences') +
-            ' (v' + VERSION + ')';
+            ' (v' + VERSION;
     }
 
     function replaceSummarySnippet(current, previous, snippet) {

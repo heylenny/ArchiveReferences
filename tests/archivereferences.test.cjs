@@ -4,9 +4,11 @@ const ar = require('../ArchiveReferences.js');
 
 test('edit summary links to the local documentation on enwiki and ptwiki', () => {
     assert.equal(ar.editSummary('', '', 17, 'enwiki').value,
-        'Archiving 17 references with the [[User:Heylenny/ArchiveReferences|script]] #ArchiveReferences (v0.0.9)');
-    assert.match(ar.editSummary('', '', 1, 'ptwiki').value, /\[\[User:Heylenny\/ArquivarReferências\|script\]\]/);
-    assert.match(ar.editSummary('', '', 1, 'eswiki').value, /\[\[m:User:Heylenny\/ArchiveReferences\|script\]\]/);
+        'Archiving 17 references with the [[User:Heylenny/ArchiveReferences|script]] #ArchiveReferences (v0.0.9');
+    assert.equal(ar.editSummary('', '', 1, 'ptwiki').value,
+        'Arquivando 1 referência com o [[User:Heylenny/ArquivarReferências|script]] #ArquivarReferências (v0.0.9');
+    assert.equal(ar.editSummary('', '', 1, 'eswiki').value,
+        'Archiving 1 reference with the [[m:User:Heylenny/ArchiveReferences|script]] #ArchiveReferences (v0.0.9');
 });
 
 test('task summaries preserve user text and replace the previous snippet', () => {
