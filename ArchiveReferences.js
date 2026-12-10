@@ -1183,25 +1183,62 @@
         return positions;
     }
 
-    function editSummary(current, previous, count) {
-        const description = typeof mw !== 'undefined' && mw.config.get('wgDBname') !== 'ptwiki'
-            ? 'Archiving ' + count + (count === 1 ? ' reference' : ' references') + ' with the [[m:User:Heylenny/ArchiveReferences|script]] #ArchiveReferences'
-            :
-            'Arquivando ' +
-            count +
-            (count === 1 ? ' referência' : ' referências') +
-            ' com o [[User:Heylenny/ArquivarReferências|script]] #ArquivarReferências';
+    function emptyTaskCounts() {
+        return { archived: 0, tagged: 0, compacted: 0, updated: 0 };
+    }
 
-        const snippet = description + ') (v' + VERSION;
-        const value =
-            previous && current.includes(previous)
-                ? current.replace(previous, snippet)
-                : (current.trim() ? current.trim() + '; ' : '') + snippet;
+    function addTaskCounts(previous, next) {
+        const counts = emptyTaskCounts();
+        for (const key of Object.keys(counts)) counts[key] = previous[key] + next[key];
+        return counts;
+    }
 
-        return {
-            value,
-            snippet
-        };
+    // A newly added capture and maintenance of an existing capture are different tasks.
+    function summaryTask(job, snapshot, patches) {
+        if (!patches.length) return null;
+        if (!snapshot) return 'tagged';
+        if (job.compact) return 'compacted';
+        if (job.existing || job.relabel || job.statusOnly) return 'updated';
+        return 'archived';
+    }
+
+    function summarySnippet(counts, wiki) {
+        if (typeof counts === 'number') counts = { ...emptyTaskCounts(), archived: counts };
+        const pt = wiki === 'ptwiki';
+        const tasks = [];
+        const refs = n => n + (pt ? (n === 1 ? ' referência' : ' referências') :
+            (n === 1 ? ' reference' : ' references'));
+        if (counts.archived) tasks.push((pt ? 'arquivando ' : 'archiving ') + refs(counts.archived));
+        if (counts.tagged) tasks.push(pt
+            ? 'marcando ' + counts.tagged + (counts.tagged === 1 ? ' ligação como inativa' : ' ligações como inativas')
+            : 'marking ' + counts.tagged + (counts.tagged === 1 ? ' link as dead' : ' links as dead'));
+        if (pt && counts.compacted) tasks.push('a converter ' + refs(counts.compacted) + ' para wayb');
+        if (counts.updated) tasks.push((pt ? 'atualizando ' : 'updating ') + refs(counts.updated) +
+            (pt ? (counts.updated === 1 ? ' já arquivada' : ' já arquivadas') :
+                (counts.updated === 1 ? ' already archived' : ' already archived')));
+        if (!tasks.length) return '';
+        const joined = tasks.length === 1 ? tasks[0] :
+            tasks.slice(0, -1).join(', ') + (pt ? ' e ' : ' and ') + tasks[tasks.length - 1];
+        return joined[0].toUpperCase() + joined.slice(1) +
+            (pt ? ' com o [[User:Heylenny/ArquivarReferências|script]] #ArquivarReferências' :
+                ' with the [[m:User:Heylenny/ArchiveReferences|script]] #ArchiveReferences') +
+            ' (v' + VERSION + ')';
+    }
+
+    function replaceSummarySnippet(current, previous, snippet) {
+        if (previous && current.includes(previous)) {
+            if (snippet) return current.replace(previous, () => snippet);
+            if (current.includes('; ' + previous)) return current.replace('; ' + previous, '');
+            if (current.includes(previous + '; ')) return current.replace(previous + '; ', '');
+            return current.replace(previous, '').trim();
+        }
+        if (!snippet || current.includes(snippet)) return current;
+        return (current.trim() ? current.trim() + '; ' : '') + snippet;
+    }
+
+    function editSummary(current, previous, counts, wiki = typeof mw === 'undefined' ? 'ptwiki' : mw.config.get('wgDBname')) {
+        const snippet = summarySnippet(counts, wiki);
+        return { value: replaceSummarySnippet(current, previous, snippet), snippet };
     }
 
     // Citoid reports metadata failures, not necessarily the origin's HTTP status.
@@ -1373,6 +1410,9 @@
             patchesFor,
             applyPatches,
             editSummary,
+            emptyTaskCounts,
+            addTaskCounts,
+            summaryTask,
             lookup,
             checkOriginal,
             deadNoticePatch,
@@ -1572,27 +1612,18 @@
             let running = false;
             let controller;
             let last = null;
-            let archivedCount = 0;
+            let taskCounts = emptyTaskCounts();
             let automaticSummary = '';
 
             let dialogSnippet = '';
-            let dialogCount = 0;
 
             mw.hook('ve.preSaveProcess').add(function (process, target) {
-                if (!panel.isConnected || archivedCount === dialogCount) {
-                    return;
-                }
-
-                const current = target.editSummaryValue || target.initialEditSummary || '';
-                const snippet = archivedCount ? editSummary('', '', archivedCount).snippet : '';
-                if (dialogSnippet && current.includes(dialogSnippet)) {
-                    target.editSummaryValue = current.replace(dialogSnippet, snippet)
-                        .replace(/; $/, '');
-                } else if (snippet && !current.includes(snippet)) {
-                    target.editSummaryValue = (current.trim() ? current.trim() + '; ' : '') + snippet;
-                }
+                if (!panel.isConnected) return;
+                const snippet = summarySnippet(taskCounts, mw.config.get('wgDBname'));
+                if (snippet === dialogSnippet) return;
+                const current = target.editSummaryValue ?? target.initialEditSummary ?? '';
+                target.editSummaryValue = replaceSummarySnippet(current, dialogSnippet, snippet);
                 dialogSnippet = snippet;
-                dialogCount = archivedCount;
             });
 
             function report(title, message, url, linkText) {
@@ -1717,11 +1748,13 @@
                 const summaryField =
                     document.getElementById('wpSummary');
 
-                if (
-                    summaryField &&
-                    summaryField.value === last.summaryAfter
-                ) {
-                    summaryField.value = last.summaryBefore;
+                if (summaryField && (
+                    summaryField.value === last.summaryAfter ||
+                    (automaticSummary && summaryField.value.includes(automaticSummary))
+                )) {
+                    summaryField.value = summaryField.value === last.summaryAfter
+                        ? last.summaryBefore
+                        : replaceSummarySnippet(summaryField.value, automaticSummary, last.automaticBefore);
 
                     summaryField.dispatchEvent(
                         new Event('input', {
@@ -1736,7 +1769,7 @@
                     );
                 }
 
-                archivedCount = last.countBefore;
+                taskCounts = last.countBefore;
                 automaticSummary = last.automaticBefore;
 
                 last = null;
@@ -1768,6 +1801,7 @@
                 const cache = new Map();
                 const healthCache = new Map();
 
+                const runCounts = emptyTaskCounts();
                 let changed = 0;
                 let missing = 0;
                 let tagged = 0;
@@ -1863,6 +1897,7 @@
                                         changes.push(...patches);
                                         changed++;
                                         tagged++;
+                                        runCounts[summaryTask(job, null, patches)]++;
                                         reviews.push({ item, ranges: reviewRanges(before, job) });
                                     }
                                 } else {
@@ -1883,7 +1918,10 @@
                             const patches = patchesFor(before, job, selected, health);
                             changes.push(...patches);
 
-                            if (patches.length) changed++;
+                            if (patches.length) {
+                                changed++;
+                                runCounts[summaryTask(job, selected, patches)]++;
+                            }
                             if (job.compact && patches.length) {
                                 compacted++;
                                 savedBytes += job.compact.bytesSaved;
@@ -1971,12 +2009,12 @@
                         const summaryBefore =
                             summaryField && summaryField.value;
 
-                        const countBefore = archivedCount;
+                        const countBefore = taskCounts;
                         const automaticBefore = automaticSummary;
 
                         write(after);
 
-                        archivedCount += changed;
+                        taskCounts = addTaskCounts(taskCounts, runCounts);
 
                         let summaryAfter;
 
@@ -1984,7 +2022,7 @@
                             const updated = editSummary(
                                 summaryField.value,
                                 automaticSummary,
-                                archivedCount
+                                taskCounts
                             );
 
                             summaryField.value = updated.value;
