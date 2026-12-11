@@ -46,3 +46,14 @@ test('manual status preserves special statuses', () => {
     assert.equal(ar.applyPatches(citation, [patch]), citation.replace('url-status=live', 'url-status=dead'));
     assert.equal(ar.manualStatusPatch(citation.replace('url-status=live', 'url-status=usurped'), 'dead'), null);
 });
+
+
+test('dates Portuguese dead-link notices on publication and preserves English notices', () => {
+    const job = { canTagDead: true, appendAt: 10, statusFields: [] };
+    const now = new Date('2026-12-11T12:00:00Z');
+    assert.deepEqual(ar.deadNoticePatch({ ...job, wiki: 'ptwiki' }, now),
+        [{ start: 10, end: 10, value: ' {{Ligação inativa|{{subst:DATA}}}}' }]);
+    assert.deepEqual(ar.deadNoticePatch({ ...job, wiki: 'enwiki' }, now),
+        [{ start: 10, end: 10, value: ' {{Dead link|date=December 2026}}' }]);
+    assert.deepEqual(ar.deadNoticePatch({ ...job, wiki: 'ptwiki', hasDeadNotice: true }, now), []);
+});

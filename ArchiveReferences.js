@@ -1019,7 +1019,7 @@
         const at = job.frame ? job.frame.end : job.appendAt;
         let value;
         if (job.wiki === 'ptwiki') {
-            value = '{{Ligação inativa}}';
+            value = '{{Ligação inativa|{{subst:DATA}}}}';
         } else if (job.wiki === 'enwiki') {
             const date = englishDate(now.toISOString().slice(0, 10)).replace(/^\d+ /, '');
             value = '{{Dead link|date=' + date + '}}';
