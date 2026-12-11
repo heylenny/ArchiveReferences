@@ -1849,6 +1849,30 @@ html.skin-theme-clientpref-night .ar-ui {
             return mw.config.get('wgDBname') === 'ptwiki' ? '(opções)' : '(options)';
         }
 
+        function decorateMobileShortcut(entry, iconName, accessibleName) {
+            if (skin !== 'minerva' || !entry) return;
+            const link = entry.querySelector('a');
+            if (!link) return;
+            link.setAttribute('aria-label', accessibleName);
+            const applyIcon = () => {
+                const icon = link.querySelector('.minerva-icon, .mw-ui-icon');
+                if (!icon) return false;
+                icon.classList.add('minerva-icon--' + iconName);
+                icon.setAttribute('aria-hidden', 'true');
+                return true;
+            };
+            if (applyIcon()) return;
+            if (entry.parentElement?.classList.contains('minerva__tab-container')) return;
+            const observer = new MutationObserver(() => {
+                if (applyIcon()) observer.disconnect();
+            });
+            observer.observe(link, { childList: true, subtree: true });
+            mw.loader.using('skins.minerva.scripts').then(() => {
+                if (applyIcon()) observer.disconnect();
+            }).catch(() => {});
+            setTimeout(() => observer.disconnect(), 10000);
+        }
+
         function addArchiveTab() {
             if (
                 mw.config.get('wgAction') !== 'view' ||
@@ -1879,6 +1903,7 @@ html.skin-theme-clientpref-night .ar-ui {
                     label('Abrir o código-fonte e buscar capturas no Wayback', 'Open the source editor and search Wayback for captures'),
                     null, nextNode);
                 if (!entry) desiredIds.delete(id);
+                else decorateMobileShortcut(entry, 'link', shortcutLabel());
             }
             for (const id of ids) {
                 const old = document.getElementById(id);
@@ -1955,6 +1980,7 @@ html.skin-theme-clientpref-night .ar-ui {
                 entry.title = tooltip;
                 row.append(entry);
             }
+            decorateMobileShortcut(entry, 'settings', tooltip);
             entry.addEventListener('click', open);
         }
 
