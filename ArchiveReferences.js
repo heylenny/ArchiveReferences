@@ -1624,6 +1624,15 @@ html.skin-theme-clientpref-night .ar-ui {
     }
 }
 .ar-fallback-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0; }
+#t-arquivar-referencias.ar-has-options {
+    display: flex; align-items: baseline; flex-wrap: wrap; column-gap: .3em;
+}
+#t-arquivar-referencias.ar-has-options .ar-shortcut-main,
+#t-arquivar-referencias.ar-has-options .ar-shortcut-options {
+    display: inline-flex; width: auto; min-width: 0;
+}
+#t-arquivar-referencias.ar-has-options .ar-shortcut-main { padding-inline-end: 0; }
+#t-arquivar-referencias.ar-has-options .ar-shortcut-options { padding-inline-start: 0; }
 .ar-ui [hidden] { display: none !important; }
 #lenny-wayback-panel {
     border: 1px solid var(--ar-border);
@@ -1812,6 +1821,14 @@ html.skin-theme-clientpref-night .ar-ui {
             return header;
         }
 
+        function shortcutLabel() {
+            return mw.config.get('wgDBname') === 'ptwiki' ? 'Arquivar referências' : 'Archive references';
+        }
+
+        function optionsLabel() {
+            return mw.config.get('wgDBname') === 'ptwiki' ? '(opções)' : '(options)';
+        }
+
         function addArchiveTab() {
             if (
                 mw.config.get('wgAction') !== 'view' ||
@@ -1837,7 +1854,7 @@ html.skin-theme-clientpref-night .ar-ui {
                 const historyTab = document.getElementById('ca-history');
                 const nextNode = historyTab && portlet.contains(historyTab) ? historyTab : undefined;
                 const entry = mw.util.addPortletLink(portletId, url,
-                    label('Arquivar referências', 'Archive references'), id,
+                    shortcutLabel(), id,
                     label('Abrir o código-fonte e buscar capturas no Wayback', 'Open the source editor and search Wayback for captures'),
                     null, nextNode);
                 if (!entry) desiredIds.delete(id);
@@ -1852,7 +1869,7 @@ html.skin-theme-clientpref-night .ar-ui {
                     const link = document.createElement('a');
                     link.id = 'ar-fallback-archive';
                     link.href = url;
-                    link.textContent = label('Arquivar referências', 'Archive references');
+                    link.textContent = shortcutLabel();
                     fallbackActions()?.append(link);
                 }
             } else if (fallback) fallback.remove();
@@ -1872,14 +1889,41 @@ html.skin-theme-clientpref-night .ar-ui {
         }
 
         function addPlacementSettings() {
-            if (document.getElementById('t-archivereferences-settings') ||
-                !mw.config.get('wgUserName')) return;
+            const previous = document.getElementById('t-archivereferences-settings');
+            if (previous) previous.remove();
+            if (!mw.config.get('wgUserName')) return;
+
             const targets = placementTargets(id => Boolean(document.getElementById(id)));
-            const title = label('Configurações do ArquivarReferências', 'ArchiveReferences settings');
             const target = targets.tools || targets.tabs;
+            const toolsShortcut = document.getElementById('t-arquivar-referencias');
+            const primary = toolsShortcut && toolsShortcut.querySelector('a');
+            const tooltip = mw.config.get('wgDBname') === 'ptwiki' ?
+                'Configurações do ArquivarReferências' : 'ArchiveReferences settings';
+            const open = event => {
+                event.preventDefault();
+                openPlacementSettings();
+            };
+
+            if (targets.tools && primary &&
+                document.getElementById(targets.tools).contains(toolsShortcut)) {
+                ensureUiStyles();
+                const options = document.createElement('a');
+                options.id = 't-archivereferences-settings';
+                options.href = '#';
+                options.textContent = optionsLabel();
+                options.title = tooltip;
+                options.setAttribute('aria-label', tooltip);
+                options.className = 'ar-shortcut-options';
+                options.addEventListener('click', open);
+                toolsShortcut.classList.add('ar-has-options');
+                primary.classList.add('ar-shortcut-main');
+                primary.after(options);
+                return;
+            }
+
+            const title = shortcutLabel() + ' ' + optionsLabel();
             let entry = target && mw.util.addPortletLink(target, '#', title,
-                't-archivereferences-settings',
-                label('Escolher a localização do atalho', 'Choose the shortcut location'));
+                't-archivereferences-settings', tooltip);
             if (!entry) {
                 const row = fallbackActions();
                 if (!row) return;
@@ -1887,12 +1931,10 @@ html.skin-theme-clientpref-night .ar-ui {
                 entry.id = 't-archivereferences-settings';
                 entry.href = '#';
                 entry.textContent = title;
+                entry.title = tooltip;
                 row.append(entry);
             }
-            entry.addEventListener('click', event => {
-                event.preventDefault();
-                openPlacementSettings();
-            });
+            entry.addEventListener('click', open);
         }
 
         function openPlacementSettings() {
@@ -1984,6 +2026,7 @@ html.skin-theme-clientpref-night .ar-ui {
                     placement = next;
                     mw.user.options.set(PLACEMENT_OPTION, next);
                     addArchiveTab();
+                    addPlacementSettings();
                     dialog.close();
                 } catch (_) {
                     feedback.textContent = label('Não foi possível guardar a preferência. Tente novamente.',
