@@ -1991,9 +1991,10 @@ html.skin-theme-clientpref-night .ar-ui {
             }
             form.append(body, buttons);
             dialog.append(header, form);
-            const host = document.getElementById('lenny-wayback-panel')?.parentElement ||
-                document.querySelector('.mw-body, #content') || document.body;
-            host.append(dialog);
+            const host = document.querySelector('.mw-body, #content') || document.body;
+            // Keep the settings form outside the source editor's form.
+            const container = host.closest('form') ? document.body : host;
+            container.append(dialog);
             dialog.showModal();
         }
 
