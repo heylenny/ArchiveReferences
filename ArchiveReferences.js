@@ -1719,6 +1719,16 @@ html.skin-theme-clientpref-night .ar-ui {
     box-shadow: 0 8px 24px rgba(0,0,0,.22);
 }
 #archivereferences-placement-dialog::backdrop { background: rgba(0,0,0,.45); }
+#ar-settings-overlay {
+    position: fixed; inset: 0; z-index: 100000;
+    display: flex; align-items: center; justify-content: center;
+    box-sizing: border-box; padding: 16px;
+    background: rgba(255,255,255,.45);
+}
+#ar-settings-overlay #archivereferences-placement-dialog {
+    position: static; margin: 0; max-width: 100%; max-height: 100%;
+}
+#ar-settings-overlay #archivereferences-placement-dialog:not([open]) { display: none; }
 .ar-ui .ar-dialog-title {
     font: inherit; font-weight: bold; font-size: 1rem; margin: 0;
     padding: 0; border: 0; flex: 1; color: var(--ar-fg);
@@ -1937,6 +1947,65 @@ html.skin-theme-clientpref-night .ar-ui {
             entry.addEventListener('click', open);
         }
 
+        function showSettingsDialog(dialog) {
+            const rootFilter = getComputedStyle(document.documentElement).filter;
+            const bodyFilter = getComputedStyle(document.body).filter;
+            const hasInversion = value => /invert\(\s*(?:1(?:\.0+)?|100%)\s*\)/i.test(value);
+            if (!hasInversion(rootFilter) && !hasInversion(bodyFilter)) {
+                const host = document.querySelector('.mw-body, #content') || document.body;
+                const container = host.closest('form') ? document.body : host;
+                container.append(dialog);
+                dialog.showModal();
+                return;
+            }
+
+            const opener = document.activeElement;
+            const overlay = document.createElement('div');
+            overlay.id = 'ar-settings-overlay';
+            const siblings = Array.from(document.body.children).filter(element => !element.inert);
+            overlay.append(dialog);
+            document.body.append(overlay);
+            dialog.setAttribute('aria-modal', 'true');
+            dialog.show();
+            siblings.forEach(element => { element.inert = true; });
+
+            dialog.addEventListener('keydown', event => {
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const cancel = new Event('cancel', { cancelable: true });
+                    if (dialog.dispatchEvent(cancel)) dialog.close();
+                    return;
+                }
+                if (event.key !== 'Tab') return;
+                const controls = Array.from(dialog.querySelectorAll('button, input, select, textarea, a[href], [tabindex]'))
+                    .filter(element => !element.matches(':disabled') && element.tabIndex >= 0 &&
+                        element.getClientRects().length &&
+                        (element.type !== 'radio' || element.checked));
+                if (!controls.length) {
+                    event.preventDefault();
+                    return;
+                }
+                const first = controls[0];
+                const last = controls[controls.length - 1];
+                const active = document.activeElement;
+                if (event.shiftKey && (active === first || !controls.includes(active))) {
+                    event.preventDefault();
+                    last.focus();
+                } else if (!event.shiftKey && (active === last || !controls.includes(active))) {
+                    event.preventDefault();
+                    first.focus();
+                }
+            });
+            dialog.addEventListener('close', () => {
+                siblings.forEach(element => { element.inert = false; });
+                overlay.remove();
+                if (opener && opener.isConnected) opener.focus();
+            }, { once: true });
+            const selected = dialog.querySelector('input:checked') || dialog.querySelector('button');
+            if (selected) selected.focus();
+        }
+
         function openPlacementSettings() {
             const existing = document.getElementById('archivereferences-placement-dialog');
             if (existing) return;
@@ -2054,11 +2123,7 @@ html.skin-theme-clientpref-night .ar-ui {
             }
             form.append(body, buttons);
             dialog.append(header, form);
-            const host = document.querySelector('.mw-body, #content') || document.body;
-            // Keep the settings form outside the source editor's form.
-            const container = host.closest('form') ? document.body : host;
-            container.append(dialog);
-            dialog.showModal();
+            showSettingsDialog(dialog);
         }
 
         function autoStart(button) {
