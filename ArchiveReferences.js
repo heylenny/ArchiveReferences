@@ -14,7 +14,16 @@
     }
 
     function shortcutPlacement(value) {
-        return ['tools', 'tabs', 'both'].includes(value) ? value : 'tools';
+        return ['tools', 'tabs', 'both'].includes(value) ? value : 'tabs';
+    }
+
+    function archiveEditParams(skin, mobileView) {
+        const params = { action: 'edit', venoautoload: '1', [AUTOSTART_PARAM]: '1' };
+        if (skin === 'minerva' || mobileView) {
+            params.useformat = 'desktop';
+            params.useskin = 'vector-2022';
+        }
+        return params;
     }
 
     function placementTargets(exists) {
@@ -1530,6 +1539,7 @@
             summaryTask,
             documentationLinks,
             shortcutPlacement,
+            archiveEditParams,
             placementTargets,
             shortcutPortlets,
             parseEnglishDate,
@@ -1850,9 +1860,10 @@ html.skin-theme-clientpref-night .ar-ui {
 
             const portlets = shortcutPortlets(skin, placement, id => Boolean(document.getElementById(id)));
             const ids = ['ca-arquivar-referencias', 't-arquivar-referencias'];
-            const url = mw.util.getUrl(mw.config.get('wgPageName'), {
-                action: 'edit', venoautoload: '1', [AUTOSTART_PARAM]: '1'
-            });
+            const mobileView = Boolean(mw.config.get('wgMFMode')) ||
+                document.body.classList.contains('mw-mobile-mode') ||
+                document.documentElement.classList.contains('mw-mobile-mode');
+            const url = mw.util.getUrl(mw.config.get('wgPageName'), archiveEditParams(skin, mobileView));
             const desiredIds = new Set();
             for (const portletId of portlets) {
                 const id = portletId === placementTargets(id => Boolean(document.getElementById(id))).tabs ? ids[0] : ids[1];
@@ -2034,8 +2045,8 @@ html.skin-theme-clientpref-night .ar-ui {
             legend.textContent = label('Localização do atalho', 'Shortcut location');
             fieldset.append(legend);
             for (const [value, name] of [
-                ['tools', label('Menu Ferramentas (padrão)', 'Tools menu (default)')],
-                ['tabs', label('Barra de abas', 'Page action tabs')],
+                ['tabs', label('Barra de abas (padrão)', 'Page action tabs (default)')],
+                ['tools', label('Menu Ferramentas', 'Tools menu')],
                 ['both', label('Menu Ferramentas e barra de abas', 'Tools menu and page action tabs')]
             ]) {
                 const option = document.createElement('div');

@@ -31,7 +31,11 @@ test('recognizes valid ISO, DMY and MDY dates and rejects impossible dates', () 
 
 test('shortcut placement across skins and missing portlets', () => {
     const all = () => true;
-    assert.equal(ar.shortcutPlacement('invalid'), 'tools');
+    assert.equal(ar.shortcutPlacement('invalid'), 'tabs');
+    assert.equal(ar.shortcutPlacement(undefined), 'tabs');
+    assert.equal(ar.shortcutPlacement('tools'), 'tools');
+    assert.equal(ar.shortcutPlacement('both'), 'both');
+    assert.deepEqual(ar.shortcutPortlets('vector-2022', undefined, all), ['p-views']);
     assert.deepEqual(ar.shortcutPortlets('vector-2022', 'both', all), ['p-views', 'p-tb']);
     assert.deepEqual(ar.shortcutPortlets('vector-2022', 'tools', all), ['p-tb']);
     assert.deepEqual(ar.shortcutPortlets('vector-2022', 'tabs', all), ['p-views']);
@@ -77,4 +81,12 @@ test('header links point to local guides and the exact changelog version', () =>
         changelog: 'https://meta.wikimedia.org/wiki/User:Heylenny/ArchiveReferences/Changelog#0.1.0'
     });
     assert.ok(ar.documentationLinks('ptwiki', '0.1.1').changelog.endsWith('#0.1.1'));
+});
+
+test('mobile archive shortcut opens the compatible classic source editor', () => {
+    const ordinary = { action: 'edit', venoautoload: '1', arquivarReferencias: '1' };
+    assert.deepEqual(ar.archiveEditParams('vector-2022', false), ordinary);
+    const mobile = { ...ordinary, useformat: 'desktop', useskin: 'vector-2022' };
+    assert.deepEqual(ar.archiveEditParams('minerva', false), mobile);
+    assert.deepEqual(ar.archiveEditParams('vector-2022', true), mobile);
 });
