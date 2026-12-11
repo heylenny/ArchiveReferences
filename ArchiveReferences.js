@@ -1940,7 +1940,10 @@ html.skin-theme-clientpref-night .ar-ui {
             if (!mw.config.get('wgUserName')) return;
 
             const targets = placementTargets(id => Boolean(document.getElementById(id)));
-            const target = targets.tools || targets.tabs;
+            const target = skin === 'minerva'
+                ? (document.getElementById('p-tb') ? 'p-tb' :
+                    document.querySelector('.page-actions-overflow-list[id]')?.id)
+                : targets.tools || targets.tabs;
             const toolsShortcut = document.getElementById('t-arquivar-referencias');
             const primary = toolsShortcut && toolsShortcut.querySelector('a');
             const tooltip = mw.config.get('wgDBname') === 'ptwiki' ?
@@ -1950,8 +1953,8 @@ html.skin-theme-clientpref-night .ar-ui {
                 openPlacementSettings();
             };
 
-            if (targets.tools && primary &&
-                document.getElementById(targets.tools).contains(toolsShortcut)) {
+            if (target && primary &&
+                document.getElementById(target)?.contains(toolsShortcut)) {
                 ensureUiStyles();
                 const options = document.createElement('a');
                 options.id = 't-archivereferences-settings';
@@ -1980,7 +1983,9 @@ html.skin-theme-clientpref-night .ar-ui {
                 entry.title = tooltip;
                 row.append(entry);
             }
-            decorateMobileShortcut(entry, 'settings', tooltip);
+            if (skin !== 'minerva' || target) {
+                decorateMobileShortcut(entry, 'settings', tooltip);
+            }
             entry.addEventListener('click', open);
         }
 
