@@ -1564,37 +1564,14 @@
         const skin = mw.config.get('skin') || mw.config.get('wgSkin');
         let placement = shortcutPlacement(mw.user.options.get(PLACEMENT_OPTION));
 
-        // Codex SVG icons (settings, check, alert, error):
-        // https://github.com/wikimedia/design-codex/tree/main/packages/codex-icons
-        /*
-MIT License
-
-Copyright (c) 2011-2022 Wikimedia Design & OOUI team and other contributors.
-
-Permission is hereby granted, free of charge, to any person obtaining
-a copy of this software and associated documentation files (the
-"Software"), to deal in the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
-
-The above copyright notice and this permission notice shall be
-included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
-NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
-LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
-WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-        */
+        // Codex 2.6 icons by Wikimedia Design & OOUI team and contributors (CC BY 4.0).
+        // Sources: https://commons.wikimedia.org/wiki/Wikimedia_Codex_icons
+        // License: https://creativecommons.org/licenses/by/4.0/
         const uiIcons = {
-            "settings": "M11.835 3.505a6.7 6.7 0 0 1 1.46.603l2.362-1.18 1.414 1.415-1.18 2.361a6.7 6.7 0 0 1 .603 1.46L19 9v2l-2.506.835a6.7 6.7 0 0 1-.603 1.46l1.18 2.362-1.414 1.414-2.362-1.18a6.7 6.7 0 0 1-1.46.603L11 19H9l-.836-2.506a6.7 6.7 0 0 1-1.46-.603l-2.361 1.18-1.414-1.414 1.18-2.362a6.7 6.7 0 0 1-.604-1.46L1 11V9l2.505-.836a6.7 6.7 0 0 1 .603-1.46l-1.18-2.361 1.415-1.414 2.361 1.18a6.7 6.7 0 0 1 1.46-.604L9 1h2zM10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
-            "success": "M18.154 3.837 8 16.8H6.65l-4.8-3.6 1.2-1.6 4.02 3.015 9.517-12.02z",
-            "warning": "M9.5 1h1L19 17.2V19H1v-1.8zM9 7v6h2V7zm0 8v2h2v-2z",
-            "error": "M19 6.4v7.199L13.6 19H6.4L1 13.599v-7.2L6.4 1h7.2zM9 14v2h2v-2zm0-9v7h2V5z"
+            settings: 'e/e0/Codex_icon_settings_%28v2.6%29.svg',
+            success: '7/78/Codex_icon_check_color-success_%28v2.6%29.svg',
+            warning: 'a/ac/Codex_icon_alert_color-warning_%28v2.6%29.svg',
+            error: '4/46/Codex_icon_error_color-error_%28v2.6%29.svg'
         };
 
         let uiStylesLoaded = false;
@@ -1645,7 +1622,14 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
     display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
 }
 .ar-ui .cdx-button { font-family: inherit; }
-.ar-ui .ar-icon { width: 20px; height: 20px; display: inline-block; fill: currentColor; vertical-align: middle; flex: 0 0 20px; }
+.ar-ui .ar-icon { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; flex: 0 0 20px; font-weight: bold; }
+.ar-ui .ar-icon img { display: block; width: 20px; height: 20px; object-fit: contain; }
+html.skin-theme-clientpref-night .ar-ui .ar-icon-settings img { filter: invert(1); }
+html.skin-theme-clientpref-night .ar-ui .ar-result .ar-icon img { filter: brightness(1.5); }
+@media (prefers-color-scheme: dark) {
+    html.skin-theme-clientpref-os .ar-ui .ar-icon-settings img { filter: invert(1); }
+    html.skin-theme-clientpref-os .ar-ui .ar-result .ar-icon img { filter: brightness(1.5); }
+}
 .ar-ui .ar-settings { margin-inline-start: auto; }
 .ar-status { display: block; margin: 12px 0 8px; overflow-wrap: anywhere; }
 .ar-progress {
@@ -1716,15 +1700,18 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
         }
 
         function uiIcon(name) {
-            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            svg.setAttribute('viewBox', '0 0 20 20');
-            svg.setAttribute('aria-hidden', 'true');
-            svg.setAttribute('focusable', 'false');
-            svg.setAttribute('class', 'ar-icon');
-            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            path.setAttribute('d', uiIcons[name]);
-            svg.append(path);
-            return svg;
+            const icon = document.createElement('span');
+            icon.className = 'ar-icon ar-icon-' + name;
+            icon.setAttribute('aria-hidden', 'true');
+            const image = document.createElement('img');
+            image.src = 'https://upload.wikimedia.org/wikipedia/commons/' + uiIcons[name];
+            image.alt = '';
+            image.width = 20;
+            image.height = 20;
+            const fallback = { settings: '⚙', success: '✓', warning: '!', error: '×' };
+            image.addEventListener('error', () => { icon.textContent = fallback[name]; }, { once: true });
+            icon.append(image);
+            return icon;
         }
 
         function uiButton(text, classes = '', type = 'button') {
