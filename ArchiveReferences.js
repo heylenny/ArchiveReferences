@@ -1564,9 +1564,6 @@
         const skin = mw.config.get('skin') || mw.config.get('wgSkin');
         let placement = shortcutPlacement(mw.user.options.get(PLACEMENT_OPTION));
 
-        // Codex 2.6 icons by Wikimedia Design & OOUI team and contributors (CC BY 4.0).
-        // Sources: https://commons.wikimedia.org/wiki/Wikimedia_Codex_icons
-        // License: https://creativecommons.org/licenses/by/4.0/
         const uiIcons = {
             settings: 'e/e0/Codex_icon_settings_%28v2.6%29.svg',
             success: '7/78/Codex_icon_check_color-success_%28v2.6%29.svg',
@@ -1727,7 +1724,6 @@ html.skin-theme-clientpref-night .ar-ui .ar-result .ar-icon img { filter: bright
             mark.className = 'ar-brand';
             mark.setAttribute('aria-hidden', 'true');
             mark.textContent = 'AR';
-            // Original logo by Lenny Maidana (Heylenny), public domain on Wikimedia Commons.
             const image = document.createElement('img');
             image.src = 'https://upload.wikimedia.org/wikipedia/commons/1/17/ArchiveReferences_logo_%28AR%29.svg';
             image.alt = '';
