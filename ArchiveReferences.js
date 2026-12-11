@@ -1566,7 +1566,11 @@
         const skin = mw.config.get('skin') || mw.config.get('wgSkin');
         let placement = shortcutPlacement(mw.user.options.get(PLACEMENT_OPTION));
 
-        const uiIcons = { settings: 'settings', success: 'check', warning: 'alert', error: 'error' };
+        const resultIcons = {
+            success: '7/78/Codex_icon_check_color-success_%28v2.6%29.svg',
+            warning: 'a/ac/Codex_icon_alert_color-warning_%28v2.6%29.svg',
+            error: '4/46/Codex_icon_error_color-error_%28v2.6%29.svg'
+        };
         let iconModules;
 
         let uiStylesLoaded = false;
@@ -1585,6 +1589,7 @@
     --ar-subtle-border: var(--border-color-subtle, #c8ccd1);
     --ar-muted: var(--color-subtle, #54595d);
     --ar-link: var(--color-progressive, #36c);
+    --ar-gear-invert: 0;
     color: var(--ar-fg);
     background-color: var(--ar-bg);
     color-scheme: inherit;
@@ -1602,6 +1607,7 @@ html.skin-theme-clientpref-night .ar-ui {
     --ar-subtle-border: #54595d;
     --ar-muted: #a2a9b1;
     --ar-link: #88a3e8;
+    --ar-gear-invert: 1;
     color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -1613,6 +1619,7 @@ html.skin-theme-clientpref-night .ar-ui {
         --ar-subtle-border: #54595d;
         --ar-muted: #a2a9b1;
         --ar-link: #88a3e8;
+        --ar-gear-invert: 1;
         color-scheme: dark;
     }
 }
@@ -1651,6 +1658,9 @@ html.skin-theme-clientpref-night .ar-ui {
 .ar-ui .cdx-button { font-family: inherit; }
 .ar-ui .ar-icon { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; flex: 0 0 20px; font-weight: bold; }
 .ar-ui .ar-icon .oo-ui-iconElement-icon { width: 20px; height: 20px; min-width: 20px; min-height: 20px; }
+.ar-ui .ar-icon-settings { color: var(--ar-fg); }
+.ar-ui .ar-icon-settings .oo-ui-iconElement-icon { filter: brightness(0) invert(var(--ar-gear-invert)); }
+.ar-ui .ar-icon img { display: block; width: 20px; height: 20px; object-fit: contain; }
 .ar-ui .ar-settings { margin-inline-start: auto; }
 .ar-status { display: block; margin: 12px 0 8px; overflow-wrap: anywhere; }
 .ar-progress {
@@ -1728,14 +1738,24 @@ html.skin-theme-clientpref-night .ar-ui {
             const icon = document.createElement('span');
             icon.className = 'ar-icon ar-icon-' + name;
             icon.setAttribute('aria-hidden', 'true');
-            icon.textContent = { settings: '⚙', success: '✓', warning: '!', error: '×' }[name];
+            const fallback = { settings: '⚙︎', success: '✓', warning: '!', error: '×' };
+            icon.textContent = fallback[name];
+
+            if (name !== 'settings') {
+                const image = document.createElement('img');
+                image.alt = '';
+                image.width = 20;
+                image.height = 20;
+                image.addEventListener('load', () => icon.replaceChildren(image), { once: true });
+                image.src = 'https://upload.wikimedia.org/wikipedia/commons/' + resultIcons[name];
+                return icon;
+            }
+
             if (!iconModules) {
-                iconModules = mw.loader.using([
-                    'oojs-ui-core', 'oojs-ui.styles.icons-interactions', 'oojs-ui.styles.icons-alerts'
-                ]);
+                iconModules = mw.loader.using(['oojs-ui-core', 'oojs-ui.styles.icons-interactions']);
             }
             iconModules.then(() => {
-                const widget = new OO.ui.IconWidget({ icon: uiIcons[name] });
+                const widget = new OO.ui.IconWidget({ icon: 'settings' });
                 icon.replaceChildren(widget.$element[0]);
             }).catch(() => {});
             return icon;
@@ -2100,6 +2120,7 @@ html.skin-theme-clientpref-night .ar-ui {
 
             editor.parentNode.insertBefore(panel, editor);
 
+            const openedByShortcut = autoStartRequested;
             let running = false;
             let controller;
             let last = null;
@@ -2384,6 +2405,7 @@ html.skin-theme-clientpref-night .ar-ui {
 
                 last = null;
                 undo.hidden = true;
+                start.hidden = false;
                 progress.hidden = true;
                 list.querySelectorAll('.archive-references-review, .archive-references-manual-status').forEach(controls => controls.remove());
 
@@ -2430,6 +2452,7 @@ html.skin-theme-clientpref-night .ar-ui {
                 let consecutiveErrors = 0;
                 let done = 0;
                 let stopped = false;
+                let completed = false;
 
                 try {
                     const wiki = mw.config.get('wgDBname');
@@ -2675,6 +2698,7 @@ html.skin-theme-clientpref-night .ar-ui {
                         label(' falha(s).', " failure(s).") +
                         (stopped ? label(' Consulta interrompida.', " Search stopped.") : '') +
                         label(' Confira as capturas e use «Mostrar alterações» antes de publicar.', " Review the captures and use “Show changes” before publishing.");
+                    completed = !stopped && errors === 0;
                 } catch (error) {
                     status.textContent =
                         controller.signal.aborted
@@ -2684,11 +2708,18 @@ html.skin-theme-clientpref-night .ar-ui {
                     running = false;
                     const cancelHadFocus = document.activeElement === cancel;
                     start.disabled = false;
-                    start.hidden = false;
+                    start.hidden = openedByShortcut && completed;
                     cancel.hidden = true;
-                    if (cancelHadFocus) start.focus();
                     if (controller.signal.aborted) progress.hidden = true;
                     undo.hidden = !last;
+                    if (cancelHadFocus) {
+                        if (!start.hidden) start.focus();
+                        else if (!undo.hidden) undo.focus();
+                        else {
+                            status.tabIndex = -1;
+                            status.focus();
+                        }
+                    }
                 }
             });
 
