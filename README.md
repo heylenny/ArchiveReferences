@@ -2,7 +2,7 @@
 
 A Wikipedia user script that helps editors add Wayback Machine archive links and dates to citations. The interface supports Portuguese and English.
 
-**Current GitHub version: [v0.0.9](ArchiveReferences.js).**
+**Current GitHub version: [v0.1.0](ArchiveReferences.js).**
 
 ## Installation and usage
 
@@ -12,7 +12,7 @@ See the user guides for installation instructions and examples:
 - [English Wikipedia — ArchiveReferences](https://en.wikipedia.org/wiki/User:Heylenny/ArchiveReferences)
 - [Meta-Wiki — ArchiveReferences](https://meta.wikimedia.org/wiki/User:Heylenny/ArchiveReferences)
 
-The script prepares changes for review in the source editor; it does not publish article edits or request Wayback captures automatically. In Vector 2022, the shortcut is in Tools by default; settings let editors choose the page tabs or both. On Portuguese Wikipedia, compatible existing Wayback citations can be compacted to `wayb`. On English Wikipedia, processed citations can have their dates normalized and eligible archived citations offer manual URL status selection.
+The script prepares changes for review in the source editor; it does not publish article edits or request Wayback captures automatically. In Vector 2022, the shortcut is in Tools by default; settings let editors choose the page tabs or both. The source-editor panel uses Wikimedia's Codex CSS-only controls and design tokens, with an AR logo, links to the local guide and version history in new tabs, a progress bar and a settings shortcut. On Portuguese Wikipedia, compatible existing Wayback citations can be compacted to `wayb`. On English Wikipedia, processed citations can have their dates normalized and eligible archived citations offer manual URL status selection.
 
 ## Source and history
 
@@ -34,4 +34,4 @@ The idea for this script grew out of [WikiDemocracia](https://pt.wikipedia.org/w
 
 Archive References is licensed under [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](LICENSE).
 
-When sharing the script or an adaptation, credit Lenny Maidana (Heylenny) and the contributors listed in the [original revision history](https://pt.wikipedia.org/w/index.php?curid=8027493&action=history), link to the source and license, and indicate any changes. Share adaptations under CC BY-SA 4.0 or a license Creative Commons designates as compatible.
+When sharing the script or an adaptation, credit Lenny Maidana (Heylenny) and the contributors listed in the [original revision history](https://pt.wikipedia.org/w/index.php?curid=8027493&action=history), link to the source and license, and indicate any changes. Share adaptations under CC BY-SA 4.0 or a license Creative Commons designates as compatible. The embedded [Wikimedia Codex icons](https://github.com/wikimedia/design-codex/tree/main/packages/codex-icons) are MIT-licensed; their notice is included in the JavaScript.

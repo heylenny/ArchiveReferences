@@ -1,9 +1,17 @@
 (function () {
     'use strict';
 
-    const VERSION = '0.0.9';
+    const VERSION = '0.1.0';
     const AUTOSTART_PARAM = 'arquivarReferencias';
     const PLACEMENT_OPTION = 'userjs-archivereferences-placement';
+
+    function documentationLinks(wiki, version = VERSION) {
+        const pt = wiki === 'ptwiki';
+        const meta = 'https://meta.wikimedia.org/wiki/User:Heylenny/ArchiveReferences';
+        const guide = pt ? 'https://pt.wikipedia.org/wiki/Usuário:Heylenny/ArquivarReferências' :
+            wiki === 'enwiki' ? 'https://en.wikipedia.org/wiki/User:Heylenny/ArchiveReferences' : meta;
+        return { guide, changelog: (pt ? guide : meta) + '/Changelog#' + encodeURIComponent(version) };
+    }
 
     function shortcutPlacement(value) {
         return ['tools', 'tabs', 'both'].includes(value) ? value : 'tools';
@@ -1519,6 +1527,7 @@
             emptyTaskCounts,
             addTaskCounts,
             summaryTask,
+            documentationLinks,
             shortcutPlacement,
             shortcutPortlets,
             parseEnglishDate,
@@ -1554,6 +1563,213 @@
 
         const skin = mw.config.get('skin') || mw.config.get('wgSkin');
         let placement = shortcutPlacement(mw.user.options.get(PLACEMENT_OPTION));
+
+        // Codex SVG icons (settings, check, alert, error):
+        // https://github.com/wikimedia/design-codex/tree/main/packages/codex-icons
+        /*
+MIT License
+
+Copyright (c) 2011-2022 Wikimedia Design & OOUI team and other contributors.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+        */
+        const uiIcons = {
+            "settings": "M11.835 3.505a6.7 6.7 0 0 1 1.46.603l2.362-1.18 1.414 1.415-1.18 2.361a6.7 6.7 0 0 1 .603 1.46L19 9v2l-2.506.835a6.7 6.7 0 0 1-.603 1.46l1.18 2.362-1.414 1.414-2.362-1.18a6.7 6.7 0 0 1-1.46.603L11 19H9l-.836-2.506a6.7 6.7 0 0 1-1.46-.603l-2.361 1.18-1.414-1.414 1.18-2.362a6.7 6.7 0 0 1-.604-1.46L1 11V9l2.505-.836a6.7 6.7 0 0 1 .603-1.46l-1.18-2.361 1.415-1.414 2.361 1.18a6.7 6.7 0 0 1 1.46-.604L9 1h2zM10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
+            "success": "M18.154 3.837 8 16.8H6.65l-4.8-3.6 1.2-1.6 4.02 3.015 9.517-12.02z",
+            "warning": "M9.5 1h1L19 17.2V19H1v-1.8zM9 7v6h2V7zm0 8v2h2v-2z",
+            "error": "M19 6.4v7.199L13.6 19H6.4L1 13.599v-7.2L6.4 1h7.2zM9 14v2h2v-2zm0-9v7h2V5z"
+        };
+
+        let uiStylesLoaded = false;
+        function ensureUiStyles() {
+            if (uiStylesLoaded) return;
+            uiStylesLoaded = true;
+            // Use the official ResourceLoader CSS-only Codex components.
+            // Native controls remain usable if a wiki does not provide the module.
+            mw.loader.load('codex-styles');
+            mw.util.addCSS(`
+.ar-ui {
+    color: var(--color-base, #202122);
+    background-color: var(--background-color-base, #fff);
+    font-family: inherit;
+    font-size: 0.875rem;
+    line-height: 1.6;
+    box-sizing: border-box;
+}
+.ar-ui [hidden] { display: none !important; }
+#lenny-wayback-panel {
+    border: 1px solid var(--border-color-base, #a2a9b1);
+    border-radius: 2px;
+    margin: 8px 0 12px;
+    padding: 0;
+}
+.ar-header {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 12px 16px;
+    background-color: var(--background-color-interactive-subtle, #f8f9fa);
+    border-bottom: 1px solid var(--border-color-subtle, #c8ccd1);
+}
+.ar-brand {
+    display: inline-flex; justify-content: center; align-items: center;
+    flex: 0 0 36px; width: 36px; height: 36px;
+    background: #111; color: #ff4747; border-radius: 2px;
+    font: bold 20px Georgia, serif; letter-spacing: -1px;
+}
+.ar-title-group { flex: 1 1 150px; min-width: 0; }
+.ar-ui .ar-title { display: block; font-weight: bold; font-size: 1rem; overflow-wrap: anywhere; }
+.ar-ui .ar-version { display: inline-block; font-size: .8125rem; }
+.ar-ui a { color: var(--color-progressive, #36c); }
+.ar-ui a:visited { color: var(--color-visited, #795cb2); }
+.ar-ui a:hover { text-decoration: underline; }
+.ar-ui a:focus-visible, .ar-ui summary:focus-visible { outline: 2px solid var(--border-color-progressive, #36c); outline-offset: 2px; }
+.ar-body { padding: 12px 16px; }
+.ar-actions, .ar-dialog-actions {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.ar-ui .cdx-button { font-family: inherit; }
+.ar-ui .ar-icon { width: 20px; height: 20px; display: inline-block; fill: currentColor; vertical-align: middle; flex: 0 0 20px; }
+.ar-ui .ar-settings { margin-inline-start: auto; }
+.ar-status { display: block; margin: 12px 0 8px; overflow-wrap: anywhere; }
+.ar-progress {
+    display: block; width: 100%; height: 8px; margin: 8px 0 12px;
+    appearance: none; -webkit-appearance: none; border: 0; border-radius: 2px;
+    background: var(--background-color-interactive, #eaecf0);
+    accent-color: var(--background-color-progressive, #36c);
+}
+.ar-progress::-webkit-progress-bar { background: var(--background-color-interactive, #eaecf0); border-radius: 2px; }
+.ar-progress::-webkit-progress-value { background: var(--background-color-progressive, #36c); border-radius: 2px; }
+.ar-progress::-moz-progress-bar { background: var(--background-color-progressive, #36c); border-radius: 2px; }
+.ar-results { margin-top: 12px; border-top: 1px solid var(--border-color-subtle, #c8ccd1); padding-top: 8px; }
+.ar-ui summary { cursor: pointer; color: var(--color-progressive, #36c); font-weight: 600; overflow-wrap: anywhere; }
+.ar-ui .ar-result-list {
+    list-style: none; margin: 8px 0 0; padding: 0;
+    max-height: 22rem; overflow: auto; overscroll-behavior: contain;
+    border: 1px solid var(--border-color-subtle, #c8ccd1);
+    border-radius: 2px;
+}
+.ar-ui .ar-result {
+    position: relative; margin: 0; padding: 10px 12px 10px 40px;
+    padding-inline-start: 40px; padding-inline-end: 12px;
+    overflow-wrap: anywhere; border-bottom: 1px solid var(--border-color-subtle, #c8ccd1);
+}
+.ar-ui .ar-result:last-child { border-bottom: 0; }
+.ar-ui .ar-result > .ar-icon { position: absolute; inset-inline-start: 12px; top: 12px; }
+.ar-ui .ar-result[data-kind="success"] > .ar-icon { color: var(--color-success, #14866d); }
+.ar-ui .ar-result[data-kind="warning"] > .ar-icon { color: var(--color-warning, #ac6600); }
+.ar-ui .ar-result[data-kind="error"] > .ar-icon { color: var(--color-error, #d73333); }
+.ar-ui .ar-result[data-kind="neutral"] { padding-inline-start: 12px; }
+.ar-ui .archive-references-review, .ar-ui .archive-references-manual-status {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px;
+}
+.ar-ui .archive-references-review > details { flex: 1 1 12rem; min-width: 0; }
+.ar-ui .archive-references-review pre {
+    white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; margin: 4px 0 8px; padding: 8px;
+    background: var(--background-color-interactive-subtle, #f8f9fa);
+    color: var(--color-base, #202122);
+    border: 1px solid var(--border-color-subtle, #c8ccd1);
+}
+#archivereferences-placement-dialog {
+    width: 28rem; max-width: calc(100% - 2rem); max-height: calc(100% - 2rem);
+    overflow: auto; padding: 0;
+    border: 1px solid var(--border-color-base, #a2a9b1); border-radius: 2px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.22);
+}
+#archivereferences-placement-dialog::backdrop { background: rgba(0,0,0,.45); }
+.ar-ui .ar-dialog-title {
+    font: inherit; font-weight: bold; font-size: 1rem; margin: 0;
+    padding: 0; border: 0; flex: 1; color: var(--color-base, #202122);
+}
+.ar-ui .ar-dialog-body { padding: 16px; }
+.ar-ui .ar-dialog-body fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.ar-ui .ar-dialog-body legend { font-weight: bold; padding: 0; margin-bottom: 8px; }
+.ar-ui .ar-dialog-body .cdx-radio { margin-bottom: 8px; }
+.ar-ui .ar-dialog-body .cdx-radio__wrapper { cursor: pointer; }
+.ar-ui .ar-dialog-note { font-size: .875em; color: var(--color-subtle, #54595d); }
+.ar-ui .ar-dialog-feedback:empty { display: none; }
+.ar-ui .ar-dialog-actions {
+    justify-content: flex-end; padding: 12px 16px;
+    border-top: 1px solid var(--border-color-subtle, #c8ccd1);
+}
+@media (max-width: 480px) {
+    .ar-header, .ar-body, .ar-dialog-actions { padding: 10px; }
+    .ar-title-group { flex-basis: 120px; }
+}
+`);
+        }
+
+        function uiIcon(name) {
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('viewBox', '0 0 20 20');
+            svg.setAttribute('aria-hidden', 'true');
+            svg.setAttribute('focusable', 'false');
+            svg.setAttribute('class', 'ar-icon');
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.setAttribute('d', uiIcons[name]);
+            svg.append(path);
+            return svg;
+        }
+
+        function uiButton(text, classes = '', type = 'button') {
+            const button = document.createElement('button');
+            button.type = type;
+            button.className = ('cdx-button ' + classes).trim();
+            button.textContent = text;
+            return button;
+        }
+
+        function brandMark() {
+            const mark = document.createElement('span');
+            mark.className = 'ar-brand';
+            mark.setAttribute('aria-hidden', 'true');
+            mark.textContent = 'AR';
+            return mark;
+        }
+
+        function newTabLink(url, text, className) {
+            const link = document.createElement('a');
+            link.href = url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.className = className;
+            link.textContent = text;
+            link.title = label('Abre numa nova guia', 'Opens in a new tab');
+            return link;
+        }
+
+        function panelHeader() {
+            const header = document.createElement('div');
+            header.className = 'ar-header';
+            const wiki = mw.config.get('wgDBname');
+            const links = documentationLinks(wiki);
+            const title = document.createElement('div');
+            title.className = 'ar-title-group';
+            title.append(newTabLink(links.guide, wiki === 'ptwiki' ? 'ArquivarReferências' : 'ArchiveReferences', 'ar-title'),
+                newTabLink(links.changelog, 'v' + VERSION, 'ar-version'));
+            const settings = uiButton('', 'cdx-button--icon-only cdx-button--weight-quiet ar-settings');
+            settings.title = label('Configurações', 'Settings');
+            settings.setAttribute('aria-label', settings.title);
+            settings.append(uiIcon('settings'));
+            settings.addEventListener('click', openPlacementSettings);
+            header.append(brandMark(), title, settings);
+            return header;
+        }
 
         function addArchiveTab() {
             if (
@@ -1605,16 +1821,21 @@
         function openPlacementSettings() {
             const existing = document.getElementById('archivereferences-placement-dialog');
             if (existing) return;
+            ensureUiStyles();
             const dialog = document.createElement('dialog');
             dialog.id = 'archivereferences-placement-dialog';
-            dialog.style.cssText = 'max-width:calc(100% - 2rem);width:26rem;box-sizing:border-box;' +
-                'background:var(--background-color-base,#fff);color:var(--color-base,#202122);' +
-                'border:1px solid var(--border-color-base,#a2a9b1);border-radius:4px;padding:1.25rem;';
+            dialog.className = 'ar-ui';
             const title = document.createElement('h2');
             title.id = 'archivereferences-placement-title';
+            title.className = 'ar-dialog-title';
             title.textContent = label('Configurações do ArquivarReferências', 'ArchiveReferences settings');
             dialog.setAttribute('aria-labelledby', title.id);
+            const header = document.createElement('div');
+            header.className = 'ar-header';
+            header.append(brandMark(), title);
             const form = document.createElement('form');
+            const body = document.createElement('div');
+            body.className = 'ar-dialog-body';
             const fieldset = document.createElement('fieldset');
             const legend = document.createElement('legend');
             legend.textContent = label('Localização do atalho', 'Shortcut location');
@@ -1624,29 +1845,43 @@
                 ['tabs', label('Barra de abas', 'Page action tabs')],
                 ['both', label('Menu Ferramentas e barra de abas', 'Tools menu and page action tabs')]
             ]) {
-                const option = document.createElement('label');
-                option.style.cssText = 'display:block;padding:.35rem 0;cursor:pointer;';
+                const option = document.createElement('div');
+                option.className = 'cdx-radio';
+                const wrapper = document.createElement('div');
+                wrapper.className = 'cdx-radio__wrapper';
                 const input = document.createElement('input');
                 input.type = 'radio';
                 input.name = 'placement';
+                input.id = 'ar-placement-' + value;
+                input.className = 'cdx-radio__input';
                 input.value = value;
                 input.checked = placement === value;
-                option.append(input, ' ' + name);
+                const icon = document.createElement('span');
+                icon.className = 'cdx-radio__icon';
+                icon.setAttribute('aria-hidden', 'true');
+                const labelBox = document.createElement('div');
+                labelBox.className = 'cdx-radio__label cdx-label';
+                const optionLabel = document.createElement('label');
+                optionLabel.className = 'cdx-label__label';
+                optionLabel.htmlFor = input.id;
+                optionLabel.textContent = name;
+                labelBox.append(optionLabel);
+                wrapper.append(input, icon, labelBox);
+                option.append(wrapper);
                 fieldset.append(option);
             }
             const note = document.createElement('p');
             note.textContent = label('A preferência é guardada na sua conta nesta wiki.',
                 'The preference is saved to your account on this wiki.');
+            note.className = 'ar-dialog-note';
             const feedback = document.createElement('p');
+            feedback.className = 'ar-dialog-feedback';
             feedback.setAttribute('role', 'status');
             const buttons = document.createElement('div');
-            buttons.style.cssText = 'display:flex;justify-content:flex-end;gap:.5rem;flex-wrap:wrap;';
-            const cancel = document.createElement('button');
-            cancel.type = 'button';
-            cancel.textContent = label('Cancelar', 'Cancel');
-            const save = document.createElement('button');
-            save.type = 'submit';
-            save.textContent = label('Guardar preferências', 'Save preferences');
+            buttons.className = 'ar-dialog-actions';
+            const cancel = uiButton(label('Cancelar', 'Cancel'));
+            const save = uiButton(label('Guardar preferências', 'Save preferences'),
+                'cdx-button--action-progressive cdx-button--weight-primary', 'submit');
             let saving = false;
             cancel.addEventListener('click', () => { if (!saving) dialog.close(); });
             dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
@@ -1681,9 +1916,19 @@
                     fieldset.disabled = save.disabled = cancel.disabled = false;
                 }
             });
-            buttons.append(cancel, save);
-            form.append(fieldset, note, feedback, buttons);
-            dialog.append(title, form);
+            if (skin === 'vector-2022' && mw.config.get('wgUserName')) {
+                body.append(fieldset, note, feedback);
+                buttons.append(cancel, save);
+            } else {
+                // No new preferences in this release; other skins retain their existing shortcut behavior.
+                note.textContent = label('A localização do atalho só pode ser configurada no Vector 2022, com sessão iniciada.',
+                    'Shortcut placement can only be configured on Vector 2022 while logged in.');
+                body.append(note);
+                cancel.textContent = label('Fechar', 'Close');
+                buttons.append(cancel);
+            }
+            form.append(body, buttons);
+            dialog.append(header, form);
             document.body.append(dialog);
             dialog.showModal();
         }
@@ -1739,38 +1984,30 @@
                 );
             };
 
+            ensureUiStyles();
             const panel = document.createElement('div');
-
             panel.id = 'lenny-wayback-panel';
+            panel.className = 'ar-ui';
 
-            panel.style.cssText =
-                'margin:8px 0;' +
-                'padding:10px;' +
-                'border:1px solid #a2a9b1;' +
-                'border-radius:4px;' +
-                'line-height:1.6';
-
-            const start = document.createElement('button');
-
-            start.type = 'button';
-            start.textContent = label('Arquivar referências', "Archive references");
-
-            const cancel = document.createElement('button');
-
-            cancel.type = 'button';
-            cancel.textContent = label('Cancelar', "Cancel");
+            const body = document.createElement('div');
+            body.className = 'ar-body';
+            const actions = document.createElement('div');
+            actions.className = 'ar-actions';
+            const start = uiButton(label('Arquivar referências', 'Archive references'),
+                'cdx-button--action-progressive cdx-button--weight-primary');
+            const cancel = uiButton(label('Cancelar', 'Cancel'));
             cancel.hidden = true;
-
-            const undo = document.createElement('button');
-
-            undo.type = 'button';
-            undo.textContent = label('Desfazer arquivamento', "Undo archiving");
+            const undo = uiButton(label('Desfazer arquivamento', 'Undo archiving'));
             undo.hidden = true;
+            actions.append(start, cancel, undo);
 
-            const status = document.createElement('span');
-
+            const status = document.createElement('div');
+            status.className = 'ar-status';
             status.setAttribute('role', 'status');
-            status.style.marginLeft = '8px';
+            const progress = document.createElement('progress');
+            progress.className = 'ar-progress';
+            progress.setAttribute('aria-label', label('Progresso da consulta', 'Search progress'));
+            progress.hidden = true;
 
             status.textContent =
                 label('Wayback: captura mais recente disponível. Revisar antes de publicar.', "Searches for the latest available capture. Review before publishing.");
@@ -1778,6 +2015,7 @@
             const details = document.createElement('details');
 
             details.hidden = true;
+            details.className = 'ar-results';
 
             const summary = document.createElement('summary');
 
@@ -1785,18 +2023,11 @@
                 label('Ver resultados e abrir capturas', "View results and open captures");
 
             const list = document.createElement('ul');
+            list.className = 'ar-result-list';
 
             details.append(summary, list);
-
-            panel.append(
-                start,
-                ' ',
-                cancel,
-                ' ',
-                undo,
-                status,
-                details
-            );
+            body.append(actions, status, progress, details);
+            panel.append(panelHeader(), body);
 
             const editor =
                 textbox.closest('.wikiEditor-ui') ||
@@ -1871,14 +2102,14 @@
                 };
             }
 
-            function report(title, message, url, linkText) {
+            function report(title, message, url, linkText, kind = 'neutral') {
                 const item = document.createElement('li');
-
-                item.append(
-                    document.createTextNode(
-                        title + ' — ' + message
-                    )
-                );
+                item.className = 'ar-result';
+                item.dataset.kind = kind;
+                if (kind !== 'neutral') item.append(uiIcon(kind));
+                const heading = document.createElement('strong');
+                heading.textContent = title;
+                item.append(heading, document.createTextNode(' — ' + message));
 
                 if (url) {
                     const link = document.createElement('a');
@@ -1902,9 +2133,7 @@
                 const afterText = target.after;
                 const controls = document.createElement('div');
                 controls.className = 'archive-references-review';
-                const jump = document.createElement('button');
-                jump.type = 'button';
-                jump.textContent = label('Ir para a referência', 'Go to reference');
+                const jump = uiButton(label('Ir para a referência', 'Go to reference'));
                 jump.addEventListener('click', () => {
                     const current = read();
                     let at = start;
@@ -1962,7 +2191,6 @@
                     for (const part of passages) {
                         if (!part[field]) continue;
                         const snippet = document.createElement('pre');
-                        snippet.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;margin:.2em 0 .6em';
                         snippet.textContent = part[field];
                         preview.append(snippet);
                     }
@@ -1980,6 +2208,7 @@
                 original.rel = 'noopener noreferrer';
                 original.textContent = label('Abrir original', 'Open original');
                 const select = document.createElement('select');
+                select.className = 'cdx-select';
                 select.setAttribute('aria-label', label('Estado da ligação original', 'Original URL status'));
                 for (const [value, title] of [
                     ['', label('Não verificado (padrão: inativa)', 'Unverified (default: dead)')],
@@ -2090,6 +2319,7 @@
 
                 last = null;
                 undo.hidden = true;
+                progress.hidden = true;
                 list.querySelectorAll('.archive-references-review, .archive-references-manual-status').forEach(controls => controls.remove());
 
                 status.textContent =
@@ -2102,14 +2332,21 @@
                 }
 
                 running = true;
+                const startHadFocus = document.activeElement === start;
                 start.disabled = true;
+                start.hidden = true;
                 cancel.hidden = false;
+                if (startHadFocus) cancel.focus();
                 undo.hidden = true;
+                progress.hidden = false;
+                progress.removeAttribute('value');
+                status.textContent = label('A preparar a consulta…', 'Preparing the search…');
 
                 controller = new AbortController();
 
                 list.replaceChildren();
                 details.hidden = true;
+                details.open = true;
 
                 const before = read();
                 const changes = [];
@@ -2143,6 +2380,9 @@
                         }
                     }
                     const { jobs, skipped } = plan(before, schemas, wiki, scan);
+                    progress.max = Math.max(1, jobs.length);
+                    progress.value = 0;
+                    progress.hidden = jobs.length === 0;
 
                     skipped.forEach(row => {
                         report(row.title, row.reason);
@@ -2209,7 +2449,7 @@
                                     const patches = patchesFor(before, job, null, health);
                                     const item = report(job.title, message + (patches.length
                                         ? label(' Aviso de ligação inativa adicionado.', ' Dead link notice added.')
-                                        : label(' Não solicitar nova captura; conferir aviso existente ou estado manualmente.', ' Do not request a new capture; review existing notice or status.')));
+                                        : label(' Não solicitar nova captura; conferir aviso existente ou estado manualmente.', ' Do not request a new capture; review existing notice or status.')), null, null, 'warning');
                                     if (patches.length) {
                                         changes.push(...patches);
                                         changed++;
@@ -2221,7 +2461,7 @@
                                     report(job.title, message + (health && health.state === 'unknown'
                                         ? label(' Confirme que a página está ativa antes de solicitar a captura.', ' Confirm the page is live before requesting a capture.') : ''),
                                         'https://web.archive.org/save?url=' + encodeURIComponent(job.source.url),
-                                        label(' Solicitar captura no Wayback', ' Request a Wayback capture'));
+                                        label(' Solicitar captura no Wayback', ' Request a Wayback capture'), 'warning');
                                 }
 
                                 continue;
@@ -2262,7 +2502,7 @@
                                 (job.inactive.length
                                     ? label('; aviso de ligação inativa removido.', "; dead link notice removed.")
                                     : ''),
-                                selected.url
+                                selected.url, null, 'success'
                             );
                             if (health) item.append(document.createTextNode(' — ' + healthLabel(health)));
                             if (patches.length) {
@@ -2285,7 +2525,7 @@
                             report(
                                 job.title,
                                 label('Falha na consulta: ', "Lookup failed: ") +
-                                error.message
+                                error.message, null, null, 'error'
                             );
 
                             if (consecutiveErrors >= 3) {
@@ -2296,11 +2536,13 @@
                                     label('Três falhas consecutivas. ', "Three consecutive failures. ") +
                                     label('Tente novamente mais tarde; ', "Try again later. Unchecked references: ") +
                                     (jobs.length - done) +
-                                    label(' referência(s) não consultada(s).', ".")
+                                    label(' referência(s) não consultada(s).', "."), null, null, 'warning'
                                 );
 
                                 break;
                             }
+                        } finally {
+                            if (!controller.signal.aborted) progress.value = done;
                         }
                     }
 
@@ -2375,8 +2617,12 @@
                             : label('Não foi possível concluir: ', "Could not finish: ") + error.message;
                 } finally {
                     running = false;
+                    const cancelHadFocus = document.activeElement === cancel;
                     start.disabled = false;
+                    start.hidden = false;
                     cancel.hidden = true;
+                    if (cancelHadFocus) start.focus();
+                    if (controller.signal.aborted) progress.hidden = true;
                     undo.hidden = !last;
                 }
             });

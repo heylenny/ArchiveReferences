@@ -4,11 +4,11 @@ const ar = require('../ArchiveReferences.js');
 
 test('edit summary links to the local documentation on enwiki and ptwiki', () => {
     assert.equal(ar.editSummary('', '', 17, 'enwiki').value,
-        'Archiving 17 references with the [[User:Heylenny/ArchiveReferences|script]] #ArchiveReferences (v0.0.9');
+        'Archiving 17 references with the [[User:Heylenny/ArchiveReferences|script]] #ArchiveReferences (v0.1.0');
     assert.equal(ar.editSummary('', '', 1, 'ptwiki').value,
-        'Arquivando 1 referência com o [[User:Heylenny/ArquivarReferências|script]] #ArquivarReferências (v0.0.9');
+        'Arquivando 1 referência com o [[User:Heylenny/ArquivarReferências|script]] #ArquivarReferências (v0.1.0');
     assert.equal(ar.editSummary('', '', 1, 'eswiki').value,
-        'Archiving 1 reference with the [[m:User:Heylenny/ArchiveReferences|script]] #ArchiveReferences (v0.0.9');
+        'Archiving 1 reference with the [[m:User:Heylenny/ArchiveReferences|script]] #ArchiveReferences (v0.1.0');
 });
 
 test('task summaries preserve user text and replace the previous snippet', () => {
@@ -56,4 +56,20 @@ test('dates Portuguese dead-link notices on publication and preserves English no
     assert.deepEqual(ar.deadNoticePatch({ ...job, wiki: 'enwiki' }, now),
         [{ start: 10, end: 10, value: ' {{Dead link|date=December 2026}}' }]);
     assert.deepEqual(ar.deadNoticePatch({ ...job, wiki: 'ptwiki', hasDeadNotice: true }, now), []);
+});
+
+test('header links point to local guides and the exact changelog version', () => {
+    assert.deepEqual(ar.documentationLinks('ptwiki'), {
+        guide: 'https://pt.wikipedia.org/wiki/Usuário:Heylenny/ArquivarReferências',
+        changelog: 'https://pt.wikipedia.org/wiki/Usuário:Heylenny/ArquivarReferências/Changelog#0.1.0'
+    });
+    assert.deepEqual(ar.documentationLinks('enwiki'), {
+        guide: 'https://en.wikipedia.org/wiki/User:Heylenny/ArchiveReferences',
+        changelog: 'https://meta.wikimedia.org/wiki/User:Heylenny/ArchiveReferences/Changelog#0.1.0'
+    });
+    assert.deepEqual(ar.documentationLinks('eswiki'), {
+        guide: 'https://meta.wikimedia.org/wiki/User:Heylenny/ArchiveReferences',
+        changelog: 'https://meta.wikimedia.org/wiki/User:Heylenny/ArchiveReferences/Changelog#0.1.0'
+    });
+    assert.ok(ar.documentationLinks('ptwiki', '0.1.1').changelog.endsWith('#0.1.1'));
 });
