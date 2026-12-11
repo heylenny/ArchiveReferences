@@ -1632,6 +1632,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
     background: #111; color: #ff4747; border-radius: 2px;
     font: bold 20px Georgia, serif; letter-spacing: -1px;
 }
+.ar-brand img { display: block; width: 36px; height: 36px; object-fit: contain; border-radius: 2px; }
 .ar-title-group { flex: 1 1 150px; min-width: 0; }
 .ar-ui .ar-title { display: block; font-weight: bold; font-size: 1rem; overflow-wrap: anywhere; }
 .ar-ui .ar-version { display: inline-block; font-size: .8125rem; }
@@ -1739,6 +1740,13 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
             mark.className = 'ar-brand';
             mark.setAttribute('aria-hidden', 'true');
             mark.textContent = 'AR';
+            // Original logo by Lenny Maidana (Heylenny), public domain on Wikimedia Commons.
+            const image = document.createElement('img');
+            image.src = 'https://upload.wikimedia.org/wikipedia/commons/1/17/ArchiveReferences_logo_%28AR%29.svg';
+            image.alt = '';
+            image.width = 36;
+            image.height = 36;
+            image.addEventListener('load', () => mark.replaceChildren(image), { once: true });
             return mark;
         }
 
