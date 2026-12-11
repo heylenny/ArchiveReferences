@@ -71,6 +71,6 @@ Dates indicate the first public revision of each version, in UTC. The history of
 
 ## 0.1.0 — 11 December 2026
 
-- **Visual redesign.** Use Wikimedia's Codex CSS-only controls and skin design tokens for the source-editor panel, buttons, results and settings dialog. Add the AR logo, a progress bar, official Codex result icons, responsive layout and light/dark theme integration.
+- **Visual redesign.** Use Wikimedia's Codex CSS-only controls and skin design tokens for the source-editor panel, buttons, results and settings dialog. Add the AR logo, a progress bar, native Wikimedia OOUI result icons, responsive layout and light/dark theme integration.
 - **Header links.** Open the script's documentation and the current version's changelog section in new tabs, using local documentation on Portuguese and English Wikipedia and Meta-Wiki elsewhere. English Wikipedia links to the English changelog on Meta-Wiki.
-- **Settings shortcut.** Open the same existing placement settings dialog from a gear icon in the source-editor panel and from the Tools menu on Vector 2022. Other skins can open the panel dialog, but retain their existing shortcut behavior. Preserve all archive lookup, citation processing and manual review behavior; this release changes presentation only.
+- **Settings shortcut.** Open the same placement settings dialog from the gear icon in the source-editor panel or the available skin portlet. All skins support the placement preference (Tools, page action tabs or both), with fallback links when a portlet is unavailable. The settings dialog follows the light or dark theme. Preserve all archive lookup, citation processing and manual review behavior; archiving and citation processing remain unchanged.

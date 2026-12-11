@@ -17,18 +17,19 @@
         return ['tools', 'tabs', 'both'].includes(value) ? value : 'tools';
     }
 
+    function placementTargets(exists) {
+        return {
+            tabs: ['p-views', 'p-cactions'].find(exists),
+            tools: ['p-tb', 'p-navigation', 'p-personal'].find(exists)
+        };
+    }
+
     function shortcutPortlets(skin, preference, exists) {
-        if (skin !== 'vector-2022') {
-            const legacy = ['p-views', 'p-cactions', 'p-tb', 'p-navigation'].find(exists);
-            return legacy ? [legacy] : [];
-        }
+        const targets = placementTargets(exists);
         const placement = shortcutPlacement(preference);
-        const desired = placement === 'both' ? ['p-views', 'p-tb'] : [placement === 'tabs' ? 'p-views' : 'p-tb'];
-        const available = desired.filter(exists);
-        if (available.length) return available;
-        // Keep the shortcut reachable if a customized layout omits the requested portlet.
-        const fallback = ['p-tb', 'p-views'].find(exists);
-        return fallback ? [fallback] : [];
+        const desired = placement === 'both' ? [targets.tabs, targets.tools] : [targets[placement]];
+        const available = [...new Set(desired.filter(Boolean))];
+        return available.length ? available : [targets.tools || targets.tabs].filter(Boolean);
     }
 
     function label(portuguese, english) {
@@ -1529,6 +1530,7 @@
             summaryTask,
             documentationLinks,
             shortcutPlacement,
+            placementTargets,
             shortcutPortlets,
             parseEnglishDate,
             manualStatusInfo,
@@ -1564,12 +1566,8 @@
         const skin = mw.config.get('skin') || mw.config.get('wgSkin');
         let placement = shortcutPlacement(mw.user.options.get(PLACEMENT_OPTION));
 
-        const uiIcons = {
-            settings: 'e/e0/Codex_icon_settings_%28v2.6%29.svg',
-            success: '7/78/Codex_icon_check_color-success_%28v2.6%29.svg',
-            warning: 'a/ac/Codex_icon_alert_color-warning_%28v2.6%29.svg',
-            error: '4/46/Codex_icon_error_color-error_%28v2.6%29.svg'
-        };
+        const uiIcons = { settings: 'settings', success: 'check', warning: 'alert', error: 'error' };
+        let iconModules;
 
         let uiStylesLoaded = false;
         function ensureUiStyles() {
@@ -1580,16 +1578,48 @@
             mw.loader.load('codex-styles');
             mw.util.addCSS(`
 .ar-ui {
-    color: var(--color-base, #202122);
-    background-color: var(--background-color-base, #fff);
+    --ar-bg: var(--background-color-base, #fff);
+    --ar-fg: var(--color-base, #202122);
+    --ar-subtle-bg: var(--background-color-interactive-subtle, #f8f9fa);
+    --ar-border: var(--border-color-base, #a2a9b1);
+    --ar-subtle-border: var(--border-color-subtle, #c8ccd1);
+    --ar-muted: var(--color-subtle, #54595d);
+    --ar-link: var(--color-progressive, #36c);
+    color: var(--ar-fg);
+    background-color: var(--ar-bg);
+    color-scheme: inherit;
     font-family: inherit;
     font-size: 0.875rem;
     line-height: 1.6;
     box-sizing: border-box;
 }
+
+html.skin-theme-clientpref-night .ar-ui {
+    --ar-bg: #202122;
+    --ar-fg: #eaecf0;
+    --ar-subtle-bg: #27292d;
+    --ar-border: #72777d;
+    --ar-subtle-border: #54595d;
+    --ar-muted: #a2a9b1;
+    --ar-link: #88a3e8;
+    color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+    html.skin-theme-clientpref-os .ar-ui {
+        --ar-bg: #202122;
+        --ar-fg: #eaecf0;
+        --ar-subtle-bg: #27292d;
+        --ar-border: #72777d;
+        --ar-subtle-border: #54595d;
+        --ar-muted: #a2a9b1;
+        --ar-link: #88a3e8;
+        color-scheme: dark;
+    }
+}
+.ar-fallback-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0; }
 .ar-ui [hidden] { display: none !important; }
 #lenny-wayback-panel {
-    border: 1px solid var(--border-color-base, #a2a9b1);
+    border: 1px solid var(--ar-border);
     border-radius: 2px;
     margin: 8px 0 12px;
     padding: 0;
@@ -1597,8 +1627,8 @@
 .ar-header {
     display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
     padding: 12px 16px;
-    background-color: var(--background-color-interactive-subtle, #f8f9fa);
-    border-bottom: 1px solid var(--border-color-subtle, #c8ccd1);
+    background-color: var(--ar-subtle-bg);
+    border-bottom: 1px solid var(--ar-subtle-border);
 }
 .ar-brand {
     display: inline-flex; justify-content: center; align-items: center;
@@ -1610,7 +1640,7 @@
 .ar-title-group { flex: 1 1 150px; min-width: 0; }
 .ar-ui .ar-title { display: block; font-weight: bold; font-size: 1rem; overflow-wrap: anywhere; }
 .ar-ui .ar-version { display: inline-block; font-size: .8125rem; }
-.ar-ui a { color: var(--color-progressive, #36c); }
+.ar-ui a { color: var(--ar-link); }
 .ar-ui a:visited { color: var(--color-visited, #795cb2); }
 .ar-ui a:hover { text-decoration: underline; }
 .ar-ui a:focus-visible, .ar-ui summary:focus-visible { outline: 2px solid var(--border-color-progressive, #36c); outline-offset: 2px; }
@@ -1620,13 +1650,7 @@
 }
 .ar-ui .cdx-button { font-family: inherit; }
 .ar-ui .ar-icon { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; flex: 0 0 20px; font-weight: bold; }
-.ar-ui .ar-icon img { display: block; width: 20px; height: 20px; object-fit: contain; }
-html.skin-theme-clientpref-night .ar-ui .ar-icon-settings img { filter: invert(1); }
-html.skin-theme-clientpref-night .ar-ui .ar-result .ar-icon img { filter: brightness(1.5); }
-@media (prefers-color-scheme: dark) {
-    html.skin-theme-clientpref-os .ar-ui .ar-icon-settings img { filter: invert(1); }
-    html.skin-theme-clientpref-os .ar-ui .ar-result .ar-icon img { filter: brightness(1.5); }
-}
+.ar-ui .ar-icon .oo-ui-iconElement-icon { width: 20px; height: 20px; min-width: 20px; min-height: 20px; }
 .ar-ui .ar-settings { margin-inline-start: auto; }
 .ar-status { display: block; margin: 12px 0 8px; overflow-wrap: anywhere; }
 .ar-progress {
@@ -1638,18 +1662,18 @@ html.skin-theme-clientpref-night .ar-ui .ar-result .ar-icon img { filter: bright
 .ar-progress::-webkit-progress-bar { background: var(--background-color-interactive, #eaecf0); border-radius: 2px; }
 .ar-progress::-webkit-progress-value { background: var(--background-color-progressive, #36c); border-radius: 2px; }
 .ar-progress::-moz-progress-bar { background: var(--background-color-progressive, #36c); border-radius: 2px; }
-.ar-results { margin-top: 12px; border-top: 1px solid var(--border-color-subtle, #c8ccd1); padding-top: 8px; }
-.ar-ui summary { cursor: pointer; color: var(--color-progressive, #36c); font-weight: 600; overflow-wrap: anywhere; }
+.ar-results { margin-top: 12px; border-top: 1px solid var(--ar-subtle-border); padding-top: 8px; }
+.ar-ui summary { cursor: pointer; color: var(--ar-link); font-weight: 600; overflow-wrap: anywhere; }
 .ar-ui .ar-result-list {
     list-style: none; margin: 8px 0 0; padding: 0;
     max-height: 22rem; overflow: auto; overscroll-behavior: contain;
-    border: 1px solid var(--border-color-subtle, #c8ccd1);
+    border: 1px solid var(--ar-subtle-border);
     border-radius: 2px;
 }
 .ar-ui .ar-result {
     position: relative; margin: 0; padding: 10px 12px 10px 40px;
     padding-inline-start: 40px; padding-inline-end: 12px;
-    overflow-wrap: anywhere; border-bottom: 1px solid var(--border-color-subtle, #c8ccd1);
+    overflow-wrap: anywhere; border-bottom: 1px solid var(--ar-subtle-border);
 }
 .ar-ui .ar-result:last-child { border-bottom: 0; }
 .ar-ui .ar-result > .ar-icon { position: absolute; inset-inline-start: 12px; top: 12px; }
@@ -1663,31 +1687,35 @@ html.skin-theme-clientpref-night .ar-ui .ar-result .ar-icon img { filter: bright
 .ar-ui .archive-references-review > details { flex: 1 1 12rem; min-width: 0; }
 .ar-ui .archive-references-review pre {
     white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; margin: 4px 0 8px; padding: 8px;
-    background: var(--background-color-interactive-subtle, #f8f9fa);
-    color: var(--color-base, #202122);
-    border: 1px solid var(--border-color-subtle, #c8ccd1);
+    background: var(--ar-subtle-bg);
+    color: var(--ar-fg);
+    border: 1px solid var(--ar-subtle-border);
 }
 #archivereferences-placement-dialog {
     width: 28rem; max-width: calc(100% - 2rem); max-height: calc(100% - 2rem);
     overflow: auto; padding: 0;
-    border: 1px solid var(--border-color-base, #a2a9b1); border-radius: 2px;
+    background: var(--ar-bg);
+    color: var(--ar-fg);
+    border: 1px solid var(--ar-border); border-radius: 2px;
     box-shadow: 0 8px 24px rgba(0,0,0,.22);
 }
 #archivereferences-placement-dialog::backdrop { background: rgba(0,0,0,.45); }
 .ar-ui .ar-dialog-title {
     font: inherit; font-weight: bold; font-size: 1rem; margin: 0;
-    padding: 0; border: 0; flex: 1; color: var(--color-base, #202122);
+    padding: 0; border: 0; flex: 1; color: var(--ar-fg);
 }
-.ar-ui .ar-dialog-body { padding: 16px; }
+.ar-ui .ar-dialog-body { padding: 16px; color: var(--ar-fg); background-color: var(--ar-bg); }
+.ar-ui .ar-dialog-actions { background-color: var(--ar-bg); }
+.ar-ui .ar-dialog-body .cdx-label__label { color: var(--ar-fg); }
 .ar-ui .ar-dialog-body fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .ar-ui .ar-dialog-body legend { font-weight: bold; padding: 0; margin-bottom: 8px; }
 .ar-ui .ar-dialog-body .cdx-radio { margin-bottom: 8px; }
 .ar-ui .ar-dialog-body .cdx-radio__wrapper { cursor: pointer; }
-.ar-ui .ar-dialog-note { font-size: .875em; color: var(--color-subtle, #54595d); }
+.ar-ui .ar-dialog-note { font-size: .875em; color: var(--ar-muted); }
 .ar-ui .ar-dialog-feedback:empty { display: none; }
 .ar-ui .ar-dialog-actions {
     justify-content: flex-end; padding: 12px 16px;
-    border-top: 1px solid var(--border-color-subtle, #c8ccd1);
+    border-top: 1px solid var(--ar-subtle-border);
 }
 @media (max-width: 480px) {
     .ar-header, .ar-body, .ar-dialog-actions { padding: 10px; }
@@ -1700,14 +1728,16 @@ html.skin-theme-clientpref-night .ar-ui .ar-result .ar-icon img { filter: bright
             const icon = document.createElement('span');
             icon.className = 'ar-icon ar-icon-' + name;
             icon.setAttribute('aria-hidden', 'true');
-            const image = document.createElement('img');
-            image.src = 'https://upload.wikimedia.org/wikipedia/commons/' + uiIcons[name];
-            image.alt = '';
-            image.width = 20;
-            image.height = 20;
-            const fallback = { settings: '⚙', success: '✓', warning: '!', error: '×' };
-            image.addEventListener('error', () => { icon.textContent = fallback[name]; }, { once: true });
-            icon.append(image);
+            icon.textContent = { settings: '⚙', success: '✓', warning: '!', error: '×' }[name];
+            if (!iconModules) {
+                iconModules = mw.loader.using([
+                    'oojs-ui-core', 'oojs-ui.styles.icons-interactions', 'oojs-ui.styles.icons-alerts'
+                ]);
+            }
+            iconModules.then(() => {
+                const widget = new OO.ui.IconWidget({ icon: uiIcons[name] });
+                icon.replaceChildren(widget.$element[0]);
+            }).catch(() => {});
             return icon;
         }
 
@@ -1778,32 +1808,68 @@ html.skin-theme-clientpref-night .ar-ui .ar-result .ar-icon img { filter: bright
             });
             const desiredIds = new Set();
             for (const portletId of portlets) {
-                const id = skin === 'vector-2022' && portletId === 'p-tb' ? ids[1] : ids[0];
+                const id = portletId === placementTargets(id => Boolean(document.getElementById(id))).tabs ? ids[0] : ids[1];
                 desiredIds.add(id);
-                if (document.getElementById(id)) continue;
                 const portlet = document.getElementById(portletId);
+                const old = document.getElementById(id);
+                if (old && portlet.contains(old)) continue;
+                if (old) old.remove();
                 const historyTab = document.getElementById('ca-history');
                 const nextNode = historyTab && portlet.contains(historyTab) ? historyTab : undefined;
-                mw.util.addPortletLink(portletId, url,
+                const entry = mw.util.addPortletLink(portletId, url,
                     label('Arquivar referências', 'Archive references'), id,
                     label('Abrir o código-fonte e buscar capturas no Wayback', 'Open the source editor and search Wayback for captures'),
                     null, nextNode);
+                if (!entry) desiredIds.delete(id);
             }
             for (const id of ids) {
                 const old = document.getElementById(id);
                 if (old && !desiredIds.has(id)) old.remove();
             }
+            const fallback = document.getElementById('ar-fallback-archive');
+            if (!desiredIds.size) {
+                if (!fallback) {
+                    const link = document.createElement('a');
+                    link.id = 'ar-fallback-archive';
+                    link.href = url;
+                    link.textContent = label('Arquivar referências', 'Archive references');
+                    fallbackActions()?.append(link);
+                }
+            } else if (fallback) fallback.remove();
+        }
+
+        function fallbackActions() {
+            let row = document.getElementById('ar-fallback-actions');
+            if (row) return row;
+            const host = document.querySelector('#mw-content-text, #bodyContent, main, #content');
+            if (!host) return null;
+            ensureUiStyles();
+            row = document.createElement('div');
+            row.id = 'ar-fallback-actions';
+            row.className = 'ar-fallback-actions';
+            host.prepend(row);
+            return row;
         }
 
         function addPlacementSettings() {
-            if (skin !== 'vector-2022' || !document.getElementById('p-tb') ||
-                document.getElementById('t-archivereferences-settings') ||
+            if (document.getElementById('t-archivereferences-settings') ||
                 !mw.config.get('wgUserName')) return;
-            const entry = mw.util.addPortletLink('p-tb', '#',
-                label('Configurações do ArquivarReferências', 'ArchiveReferences settings'),
+            const targets = placementTargets(id => Boolean(document.getElementById(id)));
+            const title = label('Configurações do ArquivarReferências', 'ArchiveReferences settings');
+            const target = targets.tools || targets.tabs;
+            let entry = target && mw.util.addPortletLink(target, '#', title,
                 't-archivereferences-settings',
                 label('Escolher a localização do atalho', 'Choose the shortcut location'));
-            if (entry) entry.addEventListener('click', event => {
+            if (!entry) {
+                const row = fallbackActions();
+                if (!row) return;
+                entry = document.createElement('a');
+                entry.id = 't-archivereferences-settings';
+                entry.href = '#';
+                entry.textContent = title;
+                row.append(entry);
+            }
+            entry.addEventListener('click', event => {
                 event.preventDefault();
                 openPlacementSettings();
             });
@@ -1907,20 +1973,27 @@ html.skin-theme-clientpref-night .ar-ui .ar-result .ar-icon img { filter: bright
                     fieldset.disabled = save.disabled = cancel.disabled = false;
                 }
             });
-            if (skin === 'vector-2022' && mw.config.get('wgUserName')) {
+            if (mw.config.get('wgUserName')) {
+                const targets = placementTargets(id => Boolean(document.getElementById(id)));
+                if (!targets.tabs || !targets.tools) {
+                    note.textContent += ' ' + label(
+                        'Quando o tema não possui um dos locais, o atalho aparece no local disponível.',
+                        'If the skin lacks one of the locations, the shortcut appears in the available location.');
+                }
                 body.append(fieldset, note, feedback);
                 buttons.append(cancel, save);
             } else {
-                // No new preferences in this release; other skins retain their existing shortcut behavior.
-                note.textContent = label('A localização do atalho só pode ser configurada no Vector 2022, com sessão iniciada.',
-                    'Shortcut placement can only be configured on Vector 2022 while logged in.');
+                note.textContent = label('Inicie sessão para guardar as preferências.',
+                    'Log in to save preferences.');
                 body.append(note);
                 cancel.textContent = label('Fechar', 'Close');
                 buttons.append(cancel);
             }
             form.append(body, buttons);
             dialog.append(header, form);
-            document.body.append(dialog);
+            const host = document.getElementById('lenny-wayback-panel')?.parentElement ||
+                document.querySelector('.mw-body, #content') || document.body;
+            host.append(dialog);
             dialog.showModal();
         }
 

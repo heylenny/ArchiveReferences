@@ -29,13 +29,18 @@ test('recognizes valid ISO, DMY and MDY dates and rejects impossible dates', () 
     }
 });
 
-test('Vector 2022 shortcut placement and legacy fallback', () => {
+test('shortcut placement across skins and missing portlets', () => {
     const all = () => true;
     assert.equal(ar.shortcutPlacement('invalid'), 'tools');
     assert.deepEqual(ar.shortcutPortlets('vector-2022', 'both', all), ['p-views', 'p-tb']);
     assert.deepEqual(ar.shortcutPortlets('vector-2022', 'tools', all), ['p-tb']);
     assert.deepEqual(ar.shortcutPortlets('vector-2022', 'tabs', all), ['p-views']);
-    assert.deepEqual(ar.shortcutPortlets('monobook', 'both', all), ['p-views']);
+    assert.deepEqual(ar.shortcutPortlets('monobook', 'both', all), ['p-views', 'p-tb']);
+    assert.deepEqual(ar.shortcutPortlets('monobook', 'tools', all), ['p-tb']);
+    assert.deepEqual(ar.shortcutPortlets('monobook', 'tabs', all), ['p-views']);
+    assert.deepEqual(ar.shortcutPortlets('timeless', 'both', p => ['p-cactions', 'p-tb'].includes(p)), ['p-cactions', 'p-tb']);
+    assert.deepEqual(ar.shortcutPortlets('minerva', 'tabs', p => p === 'p-navigation'), ['p-navigation']);
+    assert.deepEqual(ar.shortcutPortlets('minerva', 'both', () => false), []);
     assert.deepEqual(ar.shortcutPortlets('vector-2022', 'tools', p => p === 'p-views'), ['p-views']);
 });
 
