@@ -2016,7 +2016,12 @@ html.skin-theme-clientpref-night .ar-ui {
             const title = document.createElement('h2');
             title.id = 'archivereferences-placement-title';
             title.className = 'ar-dialog-title';
-            title.textContent = label('Configurações do ArquivarReferências', 'ArchiveReferences settings');
+            const links = documentationLinks(mw.config.get('wgDBname'));
+            title.append(
+                label('Configurações do ', ''),
+                newTabLink(links.guide, label('ArquivarReferências', 'ArchiveReferences'), 'ar-dialog-guide'),
+                label('', ' settings')
+            );
             dialog.setAttribute('aria-labelledby', title.id);
             const header = document.createElement('div');
             header.className = 'ar-header';
