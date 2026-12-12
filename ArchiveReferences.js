@@ -1674,6 +1674,14 @@ html.skin-theme-clientpref-night .ar-ui {
 .ar-actions, .ar-dialog-actions {
     display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
 }
+.ar-header-controls {
+    display: flex; align-items: center; justify-content: flex-end;
+    flex-wrap: wrap; gap: 12px; margin-inline-start: auto; min-width: 0; max-width: 100%;
+}
+.ar-header-controls .ar-actions { justify-content: flex-end; min-width: 0; }
+.ar-header-controls .ar-actions:has(> :not([hidden])) { flex: 0 1 auto; }
+.ar-header-controls .ar-actions:not(:has(> :not([hidden]))) { display: none; }
+.ar-header-controls .ar-settings { flex: 0 0 auto; }
 .ar-ui .cdx-button { font-family: inherit; }
 .ar-ui .ar-icon { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; flex: 0 0 20px; font-weight: bold; }
 .ar-ui .ar-icon .oo-ui-iconElement-icon { width: 20px; height: 20px; min-width: 20px; min-height: 20px; }
@@ -1681,7 +1689,7 @@ html.skin-theme-clientpref-night .ar-ui {
 .ar-ui .ar-icon-settings .oo-ui-iconElement-icon { filter: brightness(0) invert(var(--ar-gear-invert)); }
 .ar-ui .ar-icon img { display: block; width: 20px; height: 20px; object-fit: contain; }
 .ar-ui .ar-settings { margin-inline-start: auto; }
-.ar-status { display: block; margin: 12px 0 8px; overflow-wrap: anywhere; }
+.ar-status { display: block; margin: 0 0 8px; overflow-wrap: anywhere; }
 .ar-progress {
     display: block; width: 100%; height: 8px; margin: 8px 0 12px;
     appearance: none; -webkit-appearance: none; border: 0; border-radius: 2px;
@@ -1759,6 +1767,9 @@ html.skin-theme-clientpref-night .ar-ui {
 @media (max-width: 480px) {
     .ar-header, .ar-body, .ar-dialog-actions { padding: 10px; }
     .ar-title-group { flex-basis: 120px; }
+    .ar-panel-header .ar-header-controls { justify-content: flex-end; }
+    .ar-header-controls .ar-actions { flex: 1 1 auto; }
+    .ar-header-controls .ar-actions .cdx-button { white-space: normal; max-width: 100%; }
 }
 `);
         }
@@ -1823,9 +1834,9 @@ html.skin-theme-clientpref-night .ar-ui {
             return link;
         }
 
-        function panelHeader() {
+        function panelHeader(actions) {
             const header = document.createElement('div');
-            header.className = 'ar-header';
+            header.className = 'ar-header ar-panel-header';
             const wiki = mw.config.get('wgDBname');
             const links = documentationLinks(wiki);
             const title = document.createElement('div');
@@ -1837,7 +1848,10 @@ html.skin-theme-clientpref-night .ar-ui {
             settings.setAttribute('aria-label', settings.title);
             settings.append(uiIcon('settings'));
             settings.addEventListener('click', openPlacementSettings);
-            header.append(brandMark(), title, settings);
+            const controls = document.createElement('div');
+            controls.className = 'ar-header-controls';
+            controls.append(actions, settings);
+            header.append(brandMark(), title, controls);
             return header;
         }
 
@@ -2266,8 +2280,8 @@ html.skin-theme-clientpref-night .ar-ui {
             list.className = 'ar-result-list';
 
             details.append(summary, list);
-            body.append(actions, status, progress, details);
-            panel.append(panelHeader(), body);
+            body.append(status, progress, details);
+            panel.append(panelHeader(actions), body);
 
             const editor =
                 textbox.closest('.wikiEditor-ui') ||
