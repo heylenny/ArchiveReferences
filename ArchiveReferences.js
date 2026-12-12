@@ -47,6 +47,9 @@
     }
 
     const URL_KEYS = ['url'];
+    const EN_ACCESS_KEYS = ['access-date', 'accessdate'];
+    const PT_ACCESS_KEYS = EN_ACCESS_KEYS.concat('acesso', 'acessodata', 'acesso-data',
+        'accessodata', 'acessadoem', 'dataacesso', 'fechaacceso', 'consulta', 'acessdate');
 
     const ARCHIVE_KEYS = [
         'arquivourl',
@@ -74,6 +77,7 @@
         if (wiki === 'eswiki' && name === 'cita web') {
             return {
                 url: URL_KEYS, title: titles,
+                access: ['fechaacceso', 'fecha-acceso', ...EN_ACCESS_KEYS],
                 archive: ['urlarchivo', 'archiveurl', 'archive-url'],
                 date: ['fechaarchivo', 'archive-date', 'archivedate']
             };
@@ -84,6 +88,7 @@
 
         return {
             url: URL_KEYS, title: titles,
+            access: wiki === 'ptwiki' ? PT_ACCESS_KEYS : EN_ACCESS_KEYS,
             archive: [english ? 'archive-url' : 'arquivourl'].concat(ARCHIVE_KEYS),
             date: [english ? 'archive-date' : 'arquivodata'].concat(DATE_KEYS),
             wayb: wiki === 'ptwiki' && name !== 'citação',
@@ -238,13 +243,14 @@
         const url = field(URL_KEYS, citoid.url);
         const archive = field(ARCHIVE_KEYS);
         const date = field(DATE_KEYS.concat('fechaarchivo'));
+        const access = field(PT_ACCESS_KEYS.concat('fecha-acceso'), citoid.accessDate);
         const title = field(['title', 'título', 'titulo'], citoid.title);
         if (!url.length || archive.some(key => url.includes(key)) ||
             date.some(key => url.includes(key) || archive.includes(key))) {
             return null;
         }
         const citation = typeof citoid.url === 'string' && url.includes(citoid.url);
-        return { url, archive, date, title, citation };
+        return { url, archive, date, access, title, citation };
     }
 
     async function loadTemplateSchemas(names, api, signal) {
@@ -423,6 +429,32 @@
         }
     }
 
+    function existingArchive(value) {
+        try {
+            const url = value.replace(/^\/\//, 'https://').replace(/&amp;|&#0*38;|&#x0*26;/gi, '&');
+            let capture = wayback(url);
+            if (!capture) {
+                const replay = /^https?:\/\/(?:www\.)?arquivo\.pt\/(?:wayback|noFrame\/replay)\/(\d{14})(?:[a-z]+_)?\/(https?:\/\/.+)$/i.exec(url);
+                if (replay) capture = { url, timestamp: replay[1], date: dateFromTimestamp(replay[1]),
+                    original: replay[2], provider: 'arquivo.pt' };
+            }
+            return capture && sourceURL(capture.original) ? capture : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function matchesArchivedSource(capture, source) {
+        if (sameResource(capture.original, source.url)) return true;
+        // Percent-encoded unreserved characters still identify the same URL.
+        // Keep encoded delimiters, especially %2F and %26, distinct.
+        const normalize = value => encodeCaptureURL(value).replace(/%[\da-f]{2}/gi, escape => {
+            const character = String.fromCharCode(parseInt(escape.slice(1), 16));
+            return /[a-z\d._~-]/i.test(character) ? character : escape.toUpperCase();
+        });
+        return sameResource(normalize(capture.original), normalize(source.url));
+    }
+
     function referenceRanges(text) {
         const ranges = [];
         const tags = new RegExp(PROTECTED.source, 'gi');
@@ -531,15 +563,55 @@
         return trimmed;
     }
 
+    // Only pair adjacent plain links when the entire reference identifies one
+    // source and one archive. Leave custom labels and commentary to the editor.
+    function standaloneMismatch(text, reference, wiki, dateStyle) {
+        const markup = text.slice(reference.start, reference.end);
+        const separator = /[\s,;]+(?=\[(?:https?:)?\/\/(?:web\.archive\.org|(?:www\.)?arquivo\.pt)\/)/i.exec(markup);
+        if (!separator) return null;
+        const first = markup.slice(0, separator.index).trim();
+        const bracketed = /^\[((?:https?:)?\/\/[^\s\[\]{}<>|]+)(?:\s+([^\[\]{}<>]+))?\]$/i.exec(first);
+        const source = sourceURL(bracketed ? bracketed[1] : first);
+        if (!source) return null;
+        const offset = separator.index + separator[0].length;
+        const archived = /^\[([^\s\]]+)(?:[ \t]+([^\[\]<>]*))?\]([^<>\[\]{}]*)$/i.exec(markup.slice(offset));
+        if (!archived || /(?:https?:)?\/\//i.test(archived[2] || '') || /(?:https?:)?\/\//i.test(archived[3])) return null;
+        const mismatch = existingArchive(archived[1]);
+        if (!mismatch || matchesArchivedSource(mismatch, source)) return null;
+        const labelText = archived[2] || '';
+        const tail = archived[3].trim().replace(/[.,;]$/, '').trimEnd();
+        const datedEnglish = labelText === 'Archived' && tail.startsWith('from the original on ') &&
+            parseEnglishDate(tail.slice('from the original on '.length));
+        const datedLabel = datedEnglish || (!tail && (labelText === archiveLinkLabel(mismatch.date, 'ptwiki') ||
+            labelText === 'Wayback Machine (' + mismatch.date + ')'));
+        const simpleLabel = !tail && /^(?:archived?|arquivo|arquivado|cópia arquivada|wayback machine)?$/i.test(labelText);
+        const archiveStart = reference.start + offset;
+        const bracketEnd = archiveStart + markup.slice(offset).indexOf(']') + 1;
+        const archiveEnd = datedEnglish ? bracketEnd + archived[3].indexOf(tail) + tail.length : bracketEnd;
+        return {
+            source, title: (bracketed && bracketed[2]) || source.url, mismatch,
+            sourceStart: reference.start + markup.indexOf(first), appendAt: archiveEnd,
+            archiveStart, archiveUrlEnd: archiveStart + 1 + archived[1].length,
+            rewriteLabel: Boolean(datedLabel), canReplace: Boolean(simpleLabel || datedLabel),
+            inactive: [], wiki, dateStyle
+        };
+    }
+
     function fallbackReference(text, reference, frames, ownedFrames, schemas, wiki, dateStyle) {
+        if (!frames.length) {
+            const mismatch = standaloneMismatch(text, reference, wiki, dateStyle);
+            if (mismatch) return { jobs: [mismatch], skipped: [] };
+        }
         const jobs = [];
         const skipped = [];
         const seen = new Set();
         const archived = standaloneArchives(text, reference, []);
         const migrations = [];
-        function add(source, sourceStart, appendAt, title) {
-            if (!source || seen.has(source.url + source.fragment)) return;
-            seen.add(source.url + source.fragment);
+        function add(source, sourceStart, appendAt, title, accessDate) {
+            if (!source) return;
+            const key = JSON.stringify([source.url + source.fragment, accessDate || '']);
+            if (seen.has(key)) return;
+            seen.add(key);
             if (archived(source.url)) {
                 if (!migrations.some(job => sameResource(job.existing.original, source.url) ||
                     sameResource(job.existing.original, encodeCaptureURL(source.url)) ||
@@ -547,7 +619,7 @@
                     skipped.push({ title, reason: label('Arquivo existente preservado.', 'Existing archive preserved.') });
                 }
             } else {
-                jobs.push({ source, title, sourceStart, appendAt, inactive: [], wiki, dateStyle });
+                jobs.push({ source, title, sourceStart, appendAt, inactive: [], wiki, dateStyle, accessDate });
             }
         }
 
@@ -594,9 +666,12 @@
             end = frame.end;
             if (linkRanges.some(link => frame.start >= link.start && frame.start < link.end)) continue;
             if (ownedFrames.some(owned => owned.start >= frame.start && owned.start < end)) continue;
-            const source = templateFallbackSource(text, frame, schemas && schemas.get(frame.rawName));
+            const schema = schemas && schemas.get(frame.rawName);
+            const source = templateFallbackSource(text, frame, schema);
             if (source) {
-                add(source, frame.start, end, source.url + source.fragment);
+                const keys = schema ? (schema.access || []) : PT_ACCESS_KEYS;
+                const fields = parameters(text, frame).filter(param => keys.includes(schema ? param.rawKey : param.key));
+                add(source, frame.start, end, source.url + source.fragment, accessDateFrom(fields, wiki));
             } else if (source === undefined) {
                 skipped.push({
                     title: clean(text.slice(frame.start + 2, frame.pipes[0] || frame.close)),
@@ -638,9 +713,7 @@
     function archiveLinkLabel(date, wiki) {
         if (wiki !== 'ptwiki') return 'Wayback Machine (' + date + ')';
         const [year, month, day] = date.split('-');
-        const months = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
-            'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-        return 'Cópia arquivada em ' + Number(day) + ' de ' + months[Number(month) - 1] + ' de ' + year;
+        return 'Cópia arquivada em ' + Number(day) + ' de ' + MONTHS_PT[Number(month) - 1] + ' de ' + year;
     }
 
     function englishDate(date) {
@@ -675,6 +748,51 @@
         const iso = y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
         const day = new Date(iso + 'T00:00:00Z');
         return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === iso ? iso : null;
+    }
+
+    const MONTHS_PT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+        'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+    const MONTHS_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+        'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+    function accessDateFrom(fields, wiki) {
+        if (fields.length !== 1) return null;
+        const value = fields[0].value.replace(/\s+/g, ' ').trim();
+        const iso = parseEnglishDate(value);
+        if (iso) return iso;
+        let day, month, year;
+        const named = /^(\d{1,2})(?:º)? (?:de )?([a-zç]+)\.? (?:de )?(\d{4})$/i.exec(value);
+        if (named) {
+            const name = named[2].toLowerCase();
+            month = MONTHS_PT.findIndex((pt, i) => [pt, MONTHS_ES[i]].some(word =>
+                name === word || name === word.slice(0, 3))) + 1;
+            day = named[1];
+            year = named[3];
+        } else {
+            const numeric = /^(\d{1,2})([/-])(\d{1,2})\2(\d{4})$/.exec(value);
+            if (!numeric) return null;
+            const first = Number(numeric[1]), second = Number(numeric[3]);
+            if (wiki === 'ptwiki' || wiki === 'eswiki') {
+                day = first;
+                month = second;
+            } else {
+                if (first <= 12 && second <= 12 && first !== second) return null;
+                day = Math.max(first, second);
+                month = Math.min(first, second);
+            }
+            year = numeric[4];
+        }
+        return parseEnglishDate(year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0'));
+    }
+
+    function captureContext(accessDate, captureDate) {
+        if (!accessDate) return '';
+        const delta = (Date.parse(captureDate) - Date.parse(accessDate)) / 86400000;
+        const access = label(' · acesso em ', ' · accessed ') + accessDate;
+        if (delta === 0) return access + label(' · captura no mesmo dia', ' · captured the same day');
+        const days = Math.abs(delta);
+        const unit = days === 1 ? label(' dia', ' day') : label(' dias', ' days');
+        return access + ' · ' + days + unit + (delta < 0 ? label(' antes', ' earlier') : label(' depois', ' later'));
     }
 
     function literalField(field) {
@@ -879,6 +997,7 @@
             const archives = params.filter(param => schema.archive.includes(field(param)));
             const wayb = params.filter(param => param.key === 'wayb' || (wiki === 'ptwiki' && param.key === 'wayback'));
             const dates = params.filter(param => schema.date.includes(field(param)));
+            const accessFields = params.filter(param => (schema.access || EN_ACCESS_KEYS).includes(field(param)));
             const titleField = params.find(param => schema.title.includes(field(param)));
             const title = (titleField && titleField.value) || (urls[0] && urls[0].value) || frame.rawName;
             const source = urls.length === 1 && sourceURL(urls[0].value);
@@ -912,10 +1031,6 @@
             const archive = archives[0];
             const date = dates[0];
             const hasArchive = archiveChecks.get(frame.start);
-            if (source && hasArchive && hasArchive(source.url)) {
-                skipped.push({ title, reason: label('Arquivo existente preservado.', 'Existing archive preserved.') });
-                continue;
-            }
 
             const job = {
                 frame,
@@ -929,12 +1044,35 @@
                 wiki,
                 dateStyle,
                 publicationStyle,
-                accessFields: params.filter(p => /^(?:access-date|accessdate)$/.test(p.key)),
+                accessFields,
+                accessDate: accessDateFrom(accessFields, wiki),
                 publicationFields: params.filter(p => p.key === 'date'),
                 statusFields: params.filter(param => /^(?:url-status|url status|urlstatus|dead-url|deadurl|urlmorta|ligação inativa|ligação inactiva|datali|li)$/.test(param.key)),
                 statusKey: frame.native && wiki === 'enwiki' ? 'url-status' :
                     frame.native && wiki === 'ptwiki' && /^(?:citar (?:web|jornal|periódico|revista|livro|vídeo|episódio|relatório|mapa|tese|comunicado de imprensa)|cite (?:web|news|journal|book|magazine|report|conference|press release|video|episode|encyclopedia|thesis))$/.test(nameOf(frame.rawName)) ? 'urlmorta' : null
             };
+
+            const existing = archive && archive.value && existingArchive(archive.value);
+            if (existing && source && !matchesArchivedSource(existing, source)) {
+                // A chapter or contribution may have a separate URL in this citation.
+                const otherSource = params.some(p => {
+                    if (p === urls[0] || p === archive) return false;
+                    const candidate = sourceURL(p.value);
+                    return candidate && matchesArchivedSource(existing, candidate);
+                });
+                if (otherSource) {
+                    skipped.push({ title, reason: label('A captura corresponde a outro endereço da citação. Confira os campos de arquivo.', 'The capture matches another URL in this citation. Review the archive fields.') });
+                } else {
+                    const canReplace = literalField(urls[0]) && literalField(archive) &&
+                        (!date || literalField(date));
+                    jobs.push({ ...job, mismatch: existing, canReplace, inactive: [] });
+                }
+                continue;
+            }
+            if (source && hasArchive && hasArchive(source.url)) {
+                skipped.push({ title, reason: label('Arquivo existente preservado.', 'Existing archive preserved.') });
+                continue;
+            }
 
             if (archive && archive.value) {
                 const compact = compactWayback(text, job, urls[0]);
@@ -947,13 +1085,7 @@
                 const statusFields = job.statusFields;
                 if (wiki === 'enwiki' && job.statusKey === 'url-status' && source &&
                     date && date.value && !job.inactive.length) {
-                    let existing;
-                    try {
-                        existing = wayback(archive.value.replace(/&amp;|&#0*38;|&#x0*26;/gi, '&'));
-                    } catch (_) {
-                        // Leave malformed or ambiguous archive URLs untouched.
-                    }
-                    if (existing && sameResource(existing.original, source.url)) {
+                    if (existing && !existing.provider && matchesArchivedSource(existing, source)) {
                         const checkStatus = !statusFields.length || (statusFields.length === 1 &&
                             statusFields[0].key === 'url-status' && !statusFields[0].value);
                         jobs.push({ ...job, existing, statusOnly: true, checkStatus });
@@ -961,24 +1093,11 @@
                     }
                 }
                 if (!(date && date.value) || job.inactive.length) {
-                    let existing;
-
-                    try {
-                        existing = wayback(archive.value);
-                    } catch (_) {
-                        // Preserva arquivos existentes com datas inválidas.
-                    }
-
-                    const verifyExisting = Boolean(
-                        job.inactive.length && existing && source &&
-                        sameResource(existing.original, source.url)
-                    );
-
-                    if (existing && (!job.inactive.length || verifyExisting)) {
+                    if (existing && !existing.provider && source && matchesArchivedSource(existing, source)) {
                         jobs.push({
                             ...job,
                             existing,
-                            verifyExisting
+                            verifyExisting: Boolean(job.inactive.length)
                         });
 
                         continue;
@@ -1014,7 +1133,7 @@
         }
         // Keep notices scoped to the source, and never add a second ambiguous notice.
         for (const job of jobs) {
-            if (job.relabel || job.compact) continue;
+            if (job.relabel || job.compact || job.mismatch) continue;
             const at = job.frame ? job.frame.end : job.appendAt;
             const ref = references.find(range => at > range.start && at <= range.end);
             const adjacent = frames.find(frame => isDeadNotice(frame) && frame.start >= at &&
@@ -1112,12 +1231,20 @@
             /^(?:dead|unfit|usurped|yes|sim|true|1)$/i.test(field.value));
     }
 
-    function patchesFor(text, job, snapshot, health) {
+    function patchesFor(text, job, snapshot, health, replaceMismatch = false) {
+        if (job.mismatch && (!replaceMismatch || !job.canReplace || !snapshot ||
+            !matchesArchivedSource(snapshot, job.source))) return [];
         if (!snapshot) {
             return health && health.state === 'dead' ? deadNoticePatch(job) : [];
         }
         if (job.relabel) return [job.relabel];
         if (job.compact) return job.compact.patches;
+        if (job.mismatch && job.archiveStart !== undefined) {
+            const href = encodeCaptureURL(snapshot.url).replace(/&/g, '&amp;');
+            return job.rewriteLabel
+                ? [{ start: job.archiveStart, end: job.appendAt, value: '[' + href + ' ' + archiveLinkSuffix(snapshot.date, job.wiki, job.dateStyle) }]
+                : [{ start: job.archiveStart + 1, end: job.archiveUrlEnd, value: href }];
+        }
         if (job.appendAt !== undefined) return [fallbackPatch(job, snapshot)].concat(job.inactive || []);
 
         const patches = [];
@@ -1136,7 +1263,14 @@
             }
         }
 
-        if (!job.existing && job.schema.wayb) {
+        const dateValue = job.wiki === 'enwiki' ? archiveDateDisplay(snapshot.date, job.dateStyle) : snapshot.date;
+        if (job.mismatch) {
+            const url = encodeCaptureURL(snapshot.url);
+            patches.push(replaceLiteral(job.archive, /&amp;|&#0*38;|&#x0*26;/i.test(job.archive.raw)
+                ? url.replace(/&/g, '&amp;') : url));
+            if (job.date) patches.push(replaceLiteral(job.date, dateValue));
+            else fill(null, job.schema.date[0], dateValue);
+        } else if (!job.existing && job.schema.wayb) {
             fill(job.wayb, 'wayb', snapshot.timestamp);
         } else {
             if (!job.existing) {
@@ -1151,12 +1285,12 @@
                 fill(
                     job.date,
                     job.schema.date[0],
-                    job.wiki === 'enwiki' ? archiveDateDisplay(snapshot.date, job.dateStyle) : snapshot.date
+                    dateValue
                 );
             }
         }
 
-        if (job.wiki === 'enwiki' && job.statusKey === 'url-status') {
+        if (!job.mismatch && job.wiki === 'enwiki' && job.statusKey === 'url-status') {
             const normalize = (fields, style, requiredDate) => {
                 if (!style || fields.length !== 1 || !literalField(fields[0])) return;
                 const field = fields[0];
@@ -1170,7 +1304,7 @@
             normalize(job.publicationFields || [], job.publicationStyle);
         }
 
-        if (job.statusKey && health && /^(?:live|dead)$/.test(health.state)) {
+        if (!job.mismatch && job.statusKey && health && /^(?:live|dead)$/.test(health.state)) {
             const fields = job.statusFields || [];
             const value = job.statusKey === 'urlmorta'
                 ? (health.state === 'dead' ? 'sim' : 'não') : health.state;
@@ -1322,7 +1456,7 @@
         if (!patches.length) return null;
         if (!snapshot) return 'tagged';
         if (job.compact) return 'compacted';
-        if (job.existing || job.relabel || job.statusOnly) return 'updated';
+        if (job.existing || job.relabel || job.statusOnly || job.mismatch) return 'updated';
         return 'archived';
     }
 
@@ -1425,10 +1559,11 @@
         return label('Estado da URL original indeterminado.', 'Original URL status unknown.');
     }
 
-    async function lookup(url, signal, request = fetch) {
+    async function lookup(url, signal, request = fetch, accessDate) {
+        // Target midday UTC so a snapshot anywhere on the access day is preferred.
         const endpoint =
             'https://archive.org/wayback/available?url=' +
-            encodeURIComponent(url);
+            encodeURIComponent(url) + (accessDate ? '&timestamp=' + accessDate.replace(/-/g, '') + '120000' : '');
 
         const controller = new AbortController();
         const abort = () => controller.abort();
@@ -1718,7 +1853,7 @@ html.skin-theme-clientpref-night .ar-ui {
 .ar-ui .ar-result[data-kind="warning"] > .ar-icon { color: var(--color-warning, #ac6600); }
 .ar-ui .ar-result[data-kind="error"] > .ar-icon { color: var(--color-error, #d73333); }
 .ar-ui .ar-result[data-kind="neutral"] { padding-inline-start: 12px; }
-.ar-ui .archive-references-review, .ar-ui .archive-references-manual-status {
+.ar-ui .archive-references-review, .ar-ui .archive-references-manual-status, .ar-ui .archive-references-replacement {
     display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px;
 }
 .ar-ui .archive-references-review > details { flex: 1 1 12rem; min-width: 0; }
@@ -2264,7 +2399,8 @@ html.skin-theme-clientpref-night .ar-ui {
             progress.hidden = true;
 
             status.textContent =
-                label('Wayback: captura mais recente disponível. Revisar antes de publicar.', "Searches for the latest available capture. Review before publishing.");
+                label('Busca a captura mais próxima da data de acesso. Sem uma data reconhecida, busca a mais recente.',
+                    'Finds the capture closest to the access date. Without a recognized date, it looks for the latest capture.');
 
             const details = document.createElement('details');
 
@@ -2454,6 +2590,64 @@ html.skin-theme-clientpref-night .ar-ui {
                 item.append(controls);
             }
 
+            function applyManualChange(row, session, replacement) {
+                if (running || !row.item.isConnected || read() !== session.draft ||
+                    session.draft.slice(row.start, row.end) !== row.citation ||
+                    (session.committed && (!last || last.after !== session.draft))) {
+                    start.hidden = false;
+                    status.textContent = label('O rascunho mudou. Execute a busca novamente.',
+                        'The draft changed. Run the search again.');
+                    return false;
+                }
+
+                const before = session.draft;
+                const after = before.slice(0, row.start) + replacement + before.slice(row.end);
+                const previous = session.committed && last;
+                const previousSnippet = automaticSummary;
+                const extra = emptyTaskCounts();
+                if (!row.counted) extra.updated = 1;
+                commitDraft(before, after, extra);
+                if (previous) {
+                    // Keep the whole run undoable, including any edits to the user's summary.
+                    last.summaryBefore = last.summaryBefore === previous.summaryAfter ? previous.summaryBefore :
+                        replaceSummarySnippet(last.summaryBefore || '', previousSnippet, previous.automaticBefore);
+                    last.before = previous.before;
+                    last.countBefore = previous.countBefore;
+                    last.automaticBefore = previous.automaticBefore;
+                }
+                session.committed = true;
+                row.counted = true;
+                const delta = replacement.length - row.citation.length;
+                for (const other of session.rows) {
+                    if (other !== row && other.start >= row.end) {
+                        other.start += delta;
+                        other.end += delta;
+                    }
+                }
+                row.citation = replacement;
+                row.end += delta;
+                session.draft = after;
+                const old = row.item.querySelector('.archive-references-review');
+                if (old) old.remove();
+                addReview(row.item, [{ main: true, start: row.start, before: row.baseline, after: replacement }], after);
+                undo.hidden = false;
+                return true;
+            }
+
+            function addReplacement(row, session) {
+                const controls = document.createElement('div');
+                controls.className = 'archive-references-replacement';
+                const button = uiButton(label('Substituir captura', 'Replace capture'), 'cdx-button--action-progressive');
+                button.addEventListener('click', () => {
+                    if (button.disabled || !applyManualChange(row, session, row.replacement)) return;
+                    button.disabled = true;
+                    button.textContent = label('Captura substituída', 'Capture replaced');
+                    status.textContent = label('Captura substituída no rascunho.', 'Capture replaced in the draft.');
+                });
+                controls.append(button);
+                row.item.append(controls);
+            }
+
             function addManualStatus(row, info, session) {
                 const controls = document.createElement('div');
                 controls.className = 'archive-references-manual-status';
@@ -2481,46 +2675,13 @@ html.skin-theme-clientpref-night .ar-ui {
                 const feedback = document.createElement('span');
                 select.addEventListener('change', () => {
                     const choice = select.value;
-                    if (running || read() !== session.draft ||
-                        session.draft.slice(row.start, row.end) !== row.citation ||
-                        (session.committed && (!last || last.after !== session.draft))) {
+                    const patch = manualStatusPatch(row.citation, choice);
+                    if (!patch || !applyManualChange(row, session, applyPatches(row.citation, [patch]))) {
                         select.value = selected;
-                        feedback.textContent = label(' O texto mudou; execute o script novamente.', ' The draft changed; run the script again.');
                         return;
                     }
-                    const patch = manualStatusPatch(row.citation, choice);
-                    if (!patch) { select.value = selected; return; }
-                    const replacement = applyPatches(row.citation, [patch]);
-                    const before = session.draft;
-                    const after = before.slice(0, row.start) + replacement + before.slice(row.end);
-                    const delta = replacement.length - row.citation.length;
-                    const extra = emptyTaskCounts();
-                    if (!row.counted) extra.updated = 1;
-                    if (!session.committed) {
-                        commitDraft(before, after, extra);
-                        session.committed = true;
-                    } else {
-                        const previous = last;
-                        commitDraft(before, after, extra);
-                        last = { ...last, before: previous.before, summaryBefore: previous.summaryBefore,
-                            countBefore: previous.countBefore, automaticBefore: previous.automaticBefore };
-                    }
-                    row.counted = true;
-                    for (const other of session.rows) {
-                        if (other !== row && other.start >= row.end) {
-                            other.start += delta;
-                            other.end += delta;
-                        }
-                    }
-                    row.citation = replacement;
-                    row.end += delta;
-                    session.draft = after;
                     selected = choice;
-                    const old = row.item.querySelector('.archive-references-review');
-                    if (old) old.remove();
-                    addReview(row.item, [{ main: true, start: row.start, before: row.baseline, after: replacement }], after);
                     feedback.textContent = ' |url-status=' + choice;
-                    undo.hidden = false;
                 });
                 controls.append(original, ' — ', select, feedback);
                 row.item.append(controls);
@@ -2576,7 +2737,7 @@ html.skin-theme-clientpref-night .ar-ui {
                 undo.hidden = true;
                 start.hidden = false;
                 progress.hidden = true;
-                list.querySelectorAll('.archive-references-review, .archive-references-manual-status').forEach(controls => controls.remove());
+                list.querySelectorAll('.archive-references-review, .archive-references-manual-status, .archive-references-replacement').forEach(controls => controls.remove());
 
                 status.textContent =
                     label('Arquivamento desfeito no editor.', "Archiving undone in the editor.");
@@ -2608,6 +2769,7 @@ html.skin-theme-clientpref-night .ar-ui {
                 const changes = [];
                 const reviews = [];
                 const manualRows = [];
+                const mismatches = new Map();
                 const cache = new Map();
                 const healthCache = new Map();
 
@@ -2644,6 +2806,16 @@ html.skin-theme-clientpref-night .ar-ui {
                     skipped.forEach(row => {
                         report(row.title, row.reason);
                     });
+                    for (const job of jobs) {
+                        if (!job.mismatch) continue;
+                        const item = report(job.title,
+                            label('A referência cita ', 'The citation points to ') + job.source.url +
+                            label('. A captura existente aponta para ', '. The existing capture points to ') + job.mismatch.original + '. ',
+                            job.mismatch.url, label('Abrir captura existente', 'Open existing capture'), 'warning');
+                        mismatches.set(job, item);
+                        if (!job.canReplace) item.append(label(' Confira os campos manualmente.',
+                            ' Review the archive fields manually.'));
+                    }
 
                     for (const job of jobs) {
                         if (controller.signal.aborted) {
@@ -2661,10 +2833,14 @@ html.skin-theme-clientpref-night .ar-ui {
                             '…';
 
                         try {
+                            const mismatchItem = mismatches.get(job);
+                            if (mismatchItem && !job.canReplace) continue;
                             let snapshot = job.existing;
 
                             if (!snapshot || job.verifyExisting) {
-                                if (!cache.has(job.source.url)) {
+                                const accessDate = job.existing ? null : job.accessDate;
+                                const key = JSON.stringify([job.source.url, accessDate || '']);
+                                if (!cache.has(key)) {
                                     if (cache.size) {
                                         await new Promise(resolve => {
                                             setTimeout(resolve, 400);
@@ -2673,21 +2849,38 @@ html.skin-theme-clientpref-night .ar-ui {
 
                                     const found = await lookup(
                                         job.source.url,
-                                        controller.signal
+                                        controller.signal,
+                                        fetch,
+                                        accessDate
                                     );
 
-                                    cache.set(
-                                        job.source.url,
-                                        found
-                                    );
+                                    cache.set(key, found);
                                 }
 
-                                snapshot = cache.get(
-                                    job.source.url
-                                );
+                                snapshot = cache.get(key);
                             }
 
                             consecutiveErrors = 0;
+                            if (mismatchItem) {
+                                if (!snapshot) {
+                                    missing++;
+                                    mismatchItem.append(label(' Nenhuma substituição encontrada.', ' No replacement found.'));
+                                    continue;
+                                }
+                                const selected = { ...snapshot, url: snapshot.url.split('#')[0] + job.source.fragment };
+                                mismatchItem.append(' ', newTabLink(selected.url,
+                                    label('Abrir captura sugerida', 'Open suggested capture') + ' (' + selected.date + ')', ''),
+                                    captureContext(job.accessDate, selected.date));
+                                const patches = patchesFor(before, job, selected, null, true);
+                                const range = reviewRanges(before, job).find(part => part.main);
+                                if (patches.length && range && patches.every(p => p.start >= range.start && p.end <= range.end)) {
+                                    const baseline = before.slice(range.start, range.end);
+                                    const relative = patches.map(p => ({ ...p, start: p.start - range.start, end: p.end - range.start }));
+                                    manualRows.push({ item: mismatchItem, start: range.start, end: range.end,
+                                        baseline, replacement: applyPatches(baseline, relative) });
+                                }
+                                continue;
+                            }
                             let health;
                             if (!job.relabel && !job.compact && (!job.statusOnly || job.checkStatus) && job.source && (wiki === 'ptwiki' || wiki === 'enwiki')) {
                                 if (!healthCache.has(job.source.url)) {
@@ -2755,7 +2948,7 @@ html.skin-theme-clientpref-night .ar-ui {
                                             ? label('Arquivo confirmado: ', "Archive confirmed: ")
                                             : label('Data completada: ', "Date added: "))
                                         : label('Arquivo encontrado: ', "Archive found: ")
-                                ) + selected.date +
+                                ) + selected.date + (job.existing ? '' : captureContext(job.accessDate, selected.date)) +
                                 (job.inactive.length
                                     ? label('; aviso de ligação inativa removido.', "; dead link notice removed.")
                                     : ''),
@@ -2849,6 +3042,13 @@ html.skin-theme-clientpref-night .ar-ui {
                             row.start = offsets.get(row.start);
                             row.end = offsets.get(row.end);
                             row.citation = applied.slice(row.start, row.end);
+                            if (row.replacement !== undefined) {
+                                if (row.citation === row.baseline) {
+                                    session.rows.push(row);
+                                    addReplacement(row, session);
+                                }
+                                continue;
+                            }
                             const info = manualStatusInfo(row.citation);
                             if (!info) continue;
                             session.rows.push(row);
@@ -2865,6 +3065,7 @@ html.skin-theme-clientpref-night .ar-ui {
                         (compacted ? compacted + label(' convertida(s) para wayb; ', ' converted to wayb; ') + savedBytes + label(' bytes economizados; ', ' bytes saved; ') : '') +
                         errors +
                         label(' falha(s).', " failure(s).") +
+                        (mismatches.size ? label(' Capturas com outra URL de origem: ', ' Captures with a different original URL: ') + mismatches.size + '.' : '') +
                         (stopped ? label(' Consulta interrompida.', " Search stopped.") : '') +
                         label(' Confira as capturas e use «Mostrar alterações» antes de publicar.', " Review the captures and use “Show changes” before publishing.");
                     completed = !stopped && errors === 0;

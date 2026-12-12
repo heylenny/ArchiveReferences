@@ -90,3 +90,52 @@ test('mobile archive shortcut opens the compatible classic source editor', () =>
     assert.deepEqual(ar.archiveEditParams('minerva', false), mobile);
     assert.deepEqual(ar.archiveEditParams('vector-2022', true), mobile);
 });
+
+test('lookups for the same source use each citation’s access date, falling back when ambiguous', async () => {
+    const source = 'https://example.org/story?id=1&edition=2';
+    const english = ['May 12, 2010', '20 March 2015', '12/05/2010'].map(date =>
+        '<ref>{{cite web|url=' + source + '|access-date=' + date + '}}</ref>').join('\n');
+    const portuguese = '<ref>{{Citar web|url=' + source + '|acessodata=12/05/2010}}</ref>';
+    const jobs = ar.plan(english, new Map(), 'enwiki').jobs
+        .concat(ar.plan(portuguese, new Map(), 'ptwiki').jobs);
+    const timestamps = [];
+    const request = async endpoint => {
+        const params = new URL(endpoint).searchParams;
+        assert.equal(params.get('url'), source);
+        timestamps.push(params.get('timestamp'));
+        return { ok: true, json: async () => ({ archived_snapshots: {} }) };
+    };
+    for (const job of jobs) {
+        assert.equal(await ar.lookup(job.source.url, null, request, job.accessDate), null);
+    }
+    assert.deepEqual(timestamps, ['20100512120000', '20150320120000', null, '20100512120000']);
+});
+
+test('a mismatched capture is replaced only with approval and a matching snapshot', () => {
+    const source = 'https://example.org/source';
+    const wrong = 'https://web.archive.org/web/20100509120000/https://example.org/other';
+    const right = 'https://web.archive.org/web/20100513120000/' + source;
+    const citation = '<ref>{{cite web|url=' + source + '|archive-url=' + wrong + '|url-status=usurped}}</ref>';
+    const [job] = ar.plan(citation, new Map(), 'enwiki').jobs;
+    assert.equal(job.mismatch.original, 'https://example.org/other');
+    assert.equal(job.canReplace, true);
+    const capture = ar.wayback(right);
+    const health = { state: 'live' };
+    assert.deepEqual(ar.patchesFor(citation, job, capture, health), []);
+    assert.deepEqual(ar.patchesFor(citation, job, ar.wayback(wrong), health, true), []);
+    const patches = ar.patchesFor(citation, job, capture, health, true);
+    assert.equal(ar.applyPatches(citation, patches),
+        citation.replace(wrong, right).replace('}}', ' |archive-date=2010-05-13}}'));
+    assert.equal(ar.summaryTask(job, capture, patches), 'updated');
+});
+
+test('an opaque archive or a capture of a separate chapter is preserved', () => {
+    const source = 'https://example.org/book';
+    const chapter = source + '/chapter';
+    for (const archive of ['https://perma.cc/ABCD-1234', 'https://arquivo.pt/wayback/20100509120000/' + chapter]) {
+        const citation = '<ref>{{cite book|url=' + source + '|chapter-url=' + chapter + '|archive-url=' + archive + '}}</ref>';
+        const { jobs, skipped } = ar.plan(citation, new Map(), 'enwiki');
+        assert.deepEqual(jobs, []);
+        assert.equal(skipped.length, 1);
+    }
+});
