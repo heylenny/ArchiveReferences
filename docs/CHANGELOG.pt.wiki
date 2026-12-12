@@ -1,6 +1,6 @@
 Histórico de versões do [[Usuário:Heylenny/ArquivarReferências|ArquivarReferências]]. As notas de versão são mantidas no [https://github.com/heylenny/ArchiveReferences/blob/main/docs/CHANGELOG.pt.wiki GitHub] e atualmente sincronizadas manualmente nesta página.
 
-As datas indicam a primeira revisão pública de cada versão, em UTC. O histórico das quatro primeiras versões foi reconstituído a partir das revisões públicas do código. Originalmente identificadas como 1.0.0 a 1.0.3, elas aparecem aqui como 0.0.0 a 0.0.3, conforme a numeração adotada na versão 0.0.4.
+As datas das versões são indicadas em UTC. O histórico das quatro primeiras versões foi reconstituído a partir das revisões públicas do código. Originalmente identificadas como 1.0.0 a 1.0.3, elas aparecem aqui como 0.0.0 a 0.0.3, conforme a numeração adotada na versão 0.0.4.
 
 [[m:User:Heylenny/ArchiveReferences/Changelog|Histórico em inglês no Meta-Wiki]]
 
@@ -36,13 +36,13 @@ As datas indicam a primeira revisão pública de cada versão, em UTC. O histór
 * '''Distribuição pelo Meta-Wiki''': a versão em português e inglês fica disponível em [[m:User:Heylenny/ArchiveReferences.js]]. O [https://github.com/heylenny/ArchiveReferences repositório no GitHub] reúne o código e o histórico de desenvolvimento.
 
 == <span id="0.0.6"></span>0.0.6 – 03/12/2026 ==
-* '''Campos locais de citação.''' O script consulta o TemplateData da wiki para identificar a URL da fonte e os campos de arquivo. Reconhece nomes alternativos de parâmetros e redirecionamentos de predefinições. Na Wikipédia em espanhol, preenche <code>urlarchivo</code> e <code>fechaarchivo</code> em <code><nowiki>{{Cita web}}</nowiki></code>.
-* '''Links dentro das referências.''' Quando encontra uma captura existente para uma fonte em <code><nowiki><ref></nowiki></code>, o script pode acrescentar um link com a data ao lado de uma URL simples ou de uma predefinição cujos campos de arquivo desconhece. Se a predefinição tiver várias URLs e a fonte citada for ambígua, o script pula essa citação.
-* '''Resumos de edição.''' Nas demais wikis, o resumo aponta para o script compartilhado no Meta-Wiki. Na Wikipédia em português, mantém o link local e a hashtag em português.
+* '''Campos locais de citação''': o script consulta o TemplateData da wiki para identificar a URL da fonte e os campos de arquivo. Reconhece nomes alternativos de parâmetros e redirecionamentos de predefinições. Na Wikipédia em espanhol, preenche <code>urlarchivo</code> e <code>fechaarchivo</code> em <code><nowiki>{{Cita web}}</nowiki></code>.
+* '''Links dentro das referências''': quando encontra uma captura existente para uma fonte em <code><nowiki><ref></nowiki></code>, o script pode acrescentar um link com a data ao lado de uma URL simples ou de uma predefinição cujos campos de arquivo desconhece. Se a predefinição tiver várias URLs e a fonte citada for ambígua, o script pula essa citação.
+* '''Resumos de edição''': nas demais wikis, o resumo aponta para o script compartilhado no Meta-Wiki. Na Wikipédia em português, mantém o link local e a hashtag em português.
 
 == <span id="0.0.7"></span>0.0.7 – 05/12/2026 ==
-* '''Ir para a referência''' seleciona a citação atualizada no editor de código-fonte.
-* '''Ver alteração''' mostra o wikitexto da citação antes e depois do arquivamento.
+* '''Ir para a referência''': seleciona a citação atualizada no editor de código-fonte.
+* '''Ver alteração''': mostra o wikitexto da citação antes e depois do arquivamento.
 
 == <span id="0.0.8"></span>0.0.8 – 08/12/2026 ==
 * '''Solicitação de captura''': quando não encontra uma captura existente, oferece uma ligação para solicitar manualmente uma nova captura pelo Save Page Now do Wayback Machine, exceto quando a URL original está comprovadamente inativa. O script não solicita capturas nem publica edições automaticamente.
@@ -59,12 +59,12 @@ As datas indicam a primeira revisão pública de cada versão, em UTC. O histór
 * '''Estado manual das ligações''': na Wikipédia em inglês, permite abrir a ligação original e selecionar manualmente seu estado como ativo ou inativo nas citações CS1 elegíveis com captura correspondente, incluindo referências já arquivadas. Preenche ou atualiza <code>url-status</code> apenas mediante seleção manual ou verificação conclusiva, preservando estados especiais e parâmetros ambíguos. As alterações manuais integram o rascunho, o resumo e a opção de desfazer.
 * '''Normalização de datas''': na Wikipédia em inglês, normaliza datas completas e inequívocas de acesso e arquivamento nas citações processadas conforme as convenções do artigo. Na ausência de uma convenção definida, utiliza ISO (AAAA-MM-DD). Normaliza datas completas de publicação para ISO quando esse formato já é utilizado e não existem diretivas de formatação aplicáveis. Preserva datas de arquivo conflitantes, datas parciais ou ambíguas e comentários. Não altera esse comportamento na Wikipédia em português nem nas demais wikis.
 
-== <span id="0.1.0"></span>0.1.0 – 11/12/2026 ==
+== <span id="0.1.0"></span>0.1.0 – 12/12/2026 ==
 * '''Reformulação visual''': utiliza os componentes CSS do Codex, o sistema de design da Wikimedia, e as variáveis visuais dos temas no painel do editor de código-fonte, nos botões, nos resultados e na janela de configurações. Acrescenta o logotipo AR, uma barra de progresso, ícones coloridos do Codex carregados do Wikimedia Commons para os resultados e uma engrenagem nativa da biblioteca OOUI, adaptada aos modos claro e escuro, disposição adaptável e integração com os modos claro e escuro.
 * '''Ligações no cabeçalho''': o nome do script abre a documentação e o número da versão abre a seção correspondente do histórico de versões, ambos numa nova guia. Utiliza a documentação local nas Wikipédias em português e inglês e a documentação no Meta-Wiki nas demais wikis. Na Wikipédia em inglês, o histórico de versões aponta para o Meta-Wiki.
 * '''Atalho para as configurações''': acrescenta um ícone de engrenagem ao painel do editor de código-fonte, que abre a mesma janela de configurações disponível no menu do tema. Todos os temas permitem escolher a localização do atalho (barra de abas por padrão, menu Ferramentas ou ambos), recorrendo ao local disponível quando necessário. A janela de configurações acompanha os modos claro e escuro. Após uma busca bem-sucedida iniciada pelo atalho do artigo, oculta o botão de arquivamento; permite nova tentativa após falhas, cancelamento ou desfazer. As buscas iniciadas manualmente no editor mantêm o botão. Na versão móvel ou no tema Minerva, o atalho solicita a abertura do editor de código-fonte clássico no Vector 2022; o editor nativo do MobileFrontend ainda não está integrado.
-* Busca na Wayback Machine a captura mais próxima da data de acesso da referência e mostra quantos dias antes ou depois ela foi feita. Se a data estiver ausente ou for ambígua, busca a captura mais recente disponível.
-* Sinaliza capturas da Wayback Machine ou do Arquivo.pt cujo endereço aponta para outra fonte. Quando há uma captura da Wayback que corresponde à fonte citada, o editor pode conferi-la e escolher '''Substituir captura'''. A troca atualiza o rascunho e o resumo de edição e pode ser desfeita.
+* '''Busca pela data de acesso''': procura na Wayback Machine a captura mais próxima da data de acesso da referência e mostra quantos dias antes ou depois ela foi feita. Se a data estiver ausente ou for ambígua, busca a captura mais recente disponível.
+* '''Capturas de outra fonte''': sinaliza capturas da Wayback Machine ou do Arquivo.pt cujo endereço aponta para outra fonte. Quando há uma captura da Wayback que corresponde à fonte citada, o editor pode conferi-la e escolher '''Substituir captura'''. A troca atualiza o rascunho e o resumo de edição e pode ser desfeita.
 
 [[Categoria:!Subpáginas de Heylenny]]
 <!-- Original revision: https://pt.wikipedia.org/w/index.php?oldid=73583946 -->
